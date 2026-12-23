@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.0",
+  "evolved_patch_sha256": "ebf60e0e1389015e9d4a81365add12fe0359766a87c1240c773a4f0452361240",
+  "baseline_commit": "3d46cab0e71b895d331c0edd5ba45df6f09d1b62",
+  "evolved_tree_sha": "b9972befdf6d59b045f4f52c446c17180ba5d9c8",
+  "platforms": {
+    "nvidia_rtx_pro6000_cuda": {
+      "verification_level": "end_to_end_inference_and_greedy_parity",
+      "hardware": {
+        "arch": "x86_64",
+        "cpus": 48,
+        "ram_mib": 181130,
+        "backend": "cuda",
+        "device_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+        "vram_mib": 97887,
+        "driver": "580.82.07",
+        "cuda": "13.0"
+      },
+      "paged_bf16_inherit_defaults": {
+        "model": "Qwen3-8B",
+        "dtype": "bfloat16",
+        "max_cache_len": 2048,
+        "baseline": {
+          "num_blocks": 512,
+          "peak_vram_polled_mib": 34660,
+          "load_s": 2.495,
+          "batch4_tok_s": 310.32,
+          "decode_tok_s": [
+            78.67,
+            78.71
+          ]
+        },
+        "evolved": {
+          "num_blocks": 64,
+          "peak_vram_polled_mib": 18532,
+          "load_s": 2.475,
+          "batch4_tok_s": 310.14,
+          "decode_tok_s": [
+            78.58,
+            78.66
+          ]
+        },
+        "vram_saved_mib": 16128,
+        "vram_reduction_pct": 46.53,
+        "parity": {
+          "exact_greedy_parity": true,
+          "single_tokens": 128,
+          "batch4_tokens": 256,
+          "total_tokens": 384
+        }
+      },
+      "static_fp16_jetson_profile": {
+        "profile": "edge/profiles/edge_cuda_jetson.env",
+        "ok": true,
+        "dtype": "float16",
+        "cache_type": "static",
+        "peak_vram_polled_mib": 16516,
+        "load_s": 2.506,
+        "batch4_tok_s": 77.36
+      }
+    },
+    "metax_c550_lowvram": {
+      "verification_level": "end_to_end_inference_and_greedy_parity",
+      "hardware": {
+        "arch": "x86_64",
+        "cpus": 160,
+        "ram_mib": 524288,
+        "backend": "metax",
+        "device_name": "MetaX C550",
+        "vram_mib": 65536,
+        "maca": "3.10.2.6"
+      },
+      "paged_bf16_inherit_defaults": {
+        "profile": "edge/profiles/edge_c550_lowvram.env",
+        "model": "Qwen3-8B",
+        "dtype": "bfloat16",
+        "max_cache_len": 1024,
+        "baseline": {
+          "num_blocks": 512,
+          "peak_vram_polled_mib": 34336,
+          "load_s": 7.642,
+          "batch4_tok_s": 245.53,
+          "decode_tok_s": [
+            66.38,
+            66.4
+          ]
+        },
+        "evolved": {
+          "num_blocks": 64,
+          "peak_vram_polled_mib": 18208,
+          "load_s": 7.603,
+          "batch4_tok_s": 247.39,
+          "decode_tok_s": [
+            66.81,
+            66.62
+          ]
+        },
+        "vram_saved_mib": 16128,
+        "vram_reduction_pct": 46.97,
+        "batch4_gain_pct": 0.76,
+        "parity": {
+          "exact_greedy_parity": true,
+          "single_tokens": 128,
+          "batch4_tokens": 256,
+          "total_tokens": 384
+        }
+      }
+    },
+    "arm64_aarch64_pure_cpu": {
+      "verification_level": "native_core_libs_ldd_zero_accel_and_patch_apply",
+      "os_toolchain": "openEuler 5.10.0-216.0.0.115.oe2203sp4.aarch64, GCC 12.3.1, CMake 3.31.12",
+      "libinfinirt_so": {
+        "arch": "ELF 64-bit LSB shared object, ARM aarch64",
+        "size": "157 KiB",
+        "ldd_zero_npu_gpu_torch": true
+      },
+      "libinfiniops_so": {
+        "arch": "ELF 64-bit LSB shared object, ARM aarch64",
+        "size": "2.1 MiB",
+        "enabled_cpu_ops": 12,
+        "ldd_zero_npu_gpu_torch": true
+      },
+      "patch_apply_and_py_compile": true
+    },
+    "x86_64_pure_cpu": {
+      "verification_level": "native_core_libs_ldd_zero_gpu_torch",
+      "libinfinirt_so": {
+        "size": "130 KiB",
+        "ldd_zero_gpu_torch": true
+      },
+      "libinfiniops_so": {
+        "size": "2.0 MiB",
+        "ldd_zero_gpu_torch": true
+      }
+    }
+  }
+}

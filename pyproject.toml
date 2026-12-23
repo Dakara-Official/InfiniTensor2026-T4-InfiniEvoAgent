@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infinievo"
+version = "5.0.0"
+description = "InfiniEvoAgent v5.0 — Humanize Judgement Engineering x KDA Skills x RSIBench-Infra Autonomous Edge Inference Evolution for InfiniLM"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+target-runtime = ["pybind11>=2.11", "transformers>=4.45", "safetensors>=0.4", "tokenizers>=0.20"]
+
+[project.scripts]
+infinievo = "infinievo.cli:main"
+infini-wiki = "skills.infini_wiki.wiki_cli:main"
+infini-prof = "skills.profiler_report.report:main"
+
+[tool.setuptools.packages.find]
+include = ["infinievo*", "skills*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+filterwarnings = ["error::ResourceWarning"]

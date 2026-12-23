@@ -1,0 +1,879 @@
+{
+  "timestamp_utc": "2026-12-23T11:42:39Z",
+  "baseline_repo": "/content/contest/t4/repos/InfiniLM_base",
+  "baseline_sha": "3d46cab0e71b895d331c0edd5ba45df6f09d1b62",
+  "baseline_tree_sha": "0abc4875421f791a33a27392613a63f1f7a5857c",
+  "evolved_repo": "/content/contest/t4/repos/InfiniLM_evolved",
+  "evolved_sha": "aadba0f55e8e4db00fec18c46201a984f151bb0e",
+  "evolved_tree_sha": "b9972befdf6d59b045f4f52c446c17180ba5d9c8",
+  "gpu_preflight_snapshot": "Wed Dec 23 11:36:50 2026       \n+-----------------------------------------------------------------------------------------+\n| NVIDIA-SMI 580.82.07              Driver Version: 580.82.07      CUDA Version: 13.0     |\n+-----------------------------------------+------------------------+----------------------+\n| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |\n| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |\n|                                         |                        |               MIG M. |\n|=========================================+========================+======================|\n|   0  NVIDIA RTX PRO 6000 Blac...    Off |   00000000:05:00.0 Off |                    0 |\n| N/A   28C    P8             32W /  600W |       0MiB /  97887MiB |      0%      Default |\n|                                         |                        |             Disabled |\n+-----------------------------------------+------------------------+----------------------+\n\n+-----------------------------------------------------------------------------------------+\n| Processes:                                                                              |\n|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |\n|        ID   ID                                                               Usage      |\n|=========================================================================================|\n|  No running processes found                                                             |\n+-----------------------------------------------------------------------------------------+\n",
+  "device": "cuda",
+  "dtype": "bfloat16",
+  "pairs": 8,
+  "inner_repeats": 4,
+  "oracle_all_pass": true,
+  "oracle_details": [
+    {
+      "pair": 0,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 1,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 2,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 3,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 4,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 5,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 6,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 7,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    }
+  ],
+  "baseline_median": {
+    "load_s": 2.445,
+    "ttft_short_ms": 13.777,
+    "tpot_short_ms": 12.71,
+    "decode_short_tok_s": 78.68,
+    "ttft_long_ms": 23.078,
+    "tpot_long_ms": 12.777,
+    "prefill_long_tok_s": 12739.108,
+    "decode_long_tok_s": 78.263,
+    "seq4_tok_s": 313.462,
+    "peak_vram_mib": 34982.0,
+    "peak_rss_mib": 4453.3,
+    "steady_rss_mib": 1158.2,
+    "anon_dirty_mib": 810.0
+  },
+  "evolved_median": {
+    "load_s": 2.44,
+    "ttft_short_ms": 13.777,
+    "tpot_short_ms": 12.707,
+    "decode_short_tok_s": 78.69,
+    "ttft_long_ms": 23.069,
+    "tpot_long_ms": 12.775,
+    "prefill_long_tok_s": 12744.708,
+    "decode_long_tok_s": 78.278,
+    "seq4_tok_s": 313.485,
+    "peak_vram_mib": 18854.0,
+    "peak_rss_mib": 4451.8,
+    "steady_rss_mib": 1156.7,
+    "anon_dirty_mib": 808.8
+  },
+  "median_gains": {
+    "L": 1.0006,
+    "L_runtime": 1.0002,
+    "T": 1.0002,
+    "M": 1.3212,
+    "G": 1.0976,
+    "raw": {
+      "L": 1.0005661734157965,
+      "L_runtime": 1.0001956851093114,
+      "T": 1.0001993199418426,
+      "M": 1.3211808872049533,
+      "G": 1.0975682898803927
+    },
+    "per_metric": {
+      "load": 1.002,
+      "ttft": 1.0002,
+      "tpot": 1.0002,
+      "prefill": 1.0004,
+      "decode": 1.0002,
+      "seq4": 1.0001,
+      "vram": 1.8554,
+      "peak_rss": 1.0003,
+      "steady_rss": 1.0013,
+      "private_dirty": 1.0015
+    }
+  },
+  "paired_median_gains": {
+    "L": 1.0002,
+    "L_runtime": 1.0002,
+    "T": 1.0001,
+    "M": 1.3212,
+    "G": 1.0974
+  },
+  "paired_sign_tests": {
+    "G": {
+      "wins": 8,
+      "losses": 0,
+      "ties": 0,
+      "p_one_sided": 0.003906,
+      "p_two_sided": 0.007812
+    },
+    "L": {
+      "wins": 6,
+      "losses": 2,
+      "ties": 0,
+      "p_one_sided": 0.144531,
+      "p_two_sided": 0.289062
+    },
+    "L_runtime": {
+      "wins": 6,
+      "losses": 2,
+      "ties": 0,
+      "p_one_sided": 0.144531,
+      "p_two_sided": 0.289062
+    },
+    "T": {
+      "wins": 6,
+      "losses": 2,
+      "ties": 0,
+      "p_one_sided": 0.144531,
+      "p_two_sided": 0.289062
+    },
+    "M": {
+      "wins": 8,
+      "losses": 0,
+      "ties": 0,
+      "p_one_sided": 0.003906,
+      "p_two_sided": 0.007812
+    }
+  },
+  "pair_gains": [
+    {
+      "L": 1.7921,
+      "L_runtime": 1.0162,
+      "T": 1.016,
+      "M": 1.3207,
+      "G": 1.3398,
+      "raw": {
+        "L": 1.792145215608014,
+        "L_runtime": 1.0161874030063733,
+        "T": 1.0160434206780056,
+        "M": 1.3206806017063113,
+        "G": 1.3397623055661498
+      },
+      "per_metric": {
+        "load": 17.3871,
+        "ttft": 1.0221,
+        "tpot": 1.0103,
+        "prefill": 1.033,
+        "decode": 1.0103,
+        "seq4": 1.0106,
+        "vram": 1.8554,
+        "peak_rss": 0.9998,
+        "steady_rss": 1.0003,
+        "private_dirty": 1.0015
+      }
+    },
+    {
+      "L": 0.9974,
+      "L_runtime": 1.0004,
+      "T": 1.0003,
+      "M": 1.3211,
+      "G": 1.0964,
+      "raw": {
+        "L": 0.9974216574949777,
+        "L_runtime": 1.0003653959683976,
+        "T": 1.0002791678086564,
+        "M": 1.3211395608679861,
+        "G": 1.0964350371943627
+      },
+      "per_metric": {
+        "load": 0.9858,
+        "ttft": 1.0005,
+        "tpot": 1.0003,
+        "prefill": 1.0005,
+        "decode": 1.0003,
+        "seq4": 1.0001,
+        "vram": 1.8554,
+        "peak_rss": 1.0005,
+        "steady_rss": 1.0009,
+        "private_dirty": 1.0015
+      }
+    },
+    {
+      "L": 0.9997,
+      "L_runtime": 1.0005,
+      "T": 1.0003,
+      "M": 1.3213,
+      "G": 1.0973,
+      "raw": {
+        "L": 0.9996532553145622,
+        "L_runtime": 1.0004867806402176,
+        "T": 1.0003205516566296,
+        "M": 1.3213406602606852,
+        "G": 1.097322940143948
+      },
+      "per_metric": {
+        "load": 0.9963,
+        "ttft": 1.0005,
+        "tpot": 1.0005,
+        "prefill": 1.0006,
+        "decode": 1.0005,
+        "seq4": 0.9999,
+        "vram": 1.8554,
+        "peak_rss": 1.0006,
+        "steady_rss": 1.0015,
+        "private_dirty": 1.0019
+      }
+    },
+    {
+      "L": 1.0002,
+      "L_runtime": 0.9996,
+      "T": 1.0,
+      "M": 1.3213,
+      "G": 1.0974,
+      "raw": {
+        "L": 1.000230677964517,
+        "L_runtime": 0.9995819635282537,
+        "T": 1.0000186283272985,
+        "M": 1.3212639430082593,
+        "G": 1.0974025070594122
+      },
+      "per_metric": {
+        "load": 1.0027,
+        "ttft": 0.9993,
+        "tpot": 0.9999,
+        "prefill": 1.0003,
+        "decode": 0.9998,
+        "seq4": 1.0,
+        "vram": 1.8554,
+        "peak_rss": 1.0003,
+        "steady_rss": 1.0017,
+        "private_dirty": 1.0015
+      }
+    },
+    {
+      "L": 1.0022,
+      "L_runtime": 1.0005,
+      "T": 1.0004,
+      "M": 1.3219,
+      "G": 1.0985,
+      "raw": {
+        "L": 1.002231572927644,
+        "L_runtime": 1.0004560419604134,
+        "T": 1.0004420386049595,
+        "M": 1.321895951112363,
+        "G": 1.0984638312900539
+      },
+      "per_metric": {
+        "load": 1.0094,
+        "ttft": 1.0004,
+        "tpot": 1.0005,
+        "prefill": 1.0007,
+        "decode": 1.0004,
+        "seq4": 1.0002,
+        "vram": 1.8554,
+        "peak_rss": 1.0009,
+        "steady_rss": 1.0029,
+        "private_dirty": 1.0012
+      }
+    },
+    {
+      "L": 1.0015,
+      "L_runtime": 0.9995,
+      "T": 0.9999,
+      "M": 1.3211,
+      "G": 1.0978,
+      "raw": {
+        "L": 1.0015154996774043,
+        "L_runtime": 0.9994884805789599,
+        "T": 0.9998528589045022,
+        "M": 1.3211351457493707,
+        "G": 1.0977758468691314
+      },
+      "per_metric": {
+        "load": 1.0095,
+        "ttft": 0.9992,
+        "tpot": 0.9998,
+        "prefill": 0.9999,
+        "decode": 0.9998,
+        "seq4": 0.9999,
+        "vram": 1.8554,
+        "peak_rss": 1.0003,
+        "steady_rss": 1.0011,
+        "private_dirty": 1.0016
+      }
+    },
+    {
+      "L": 1.0002,
+      "L_runtime": 1.0001,
+      "T": 1.0,
+      "M": 1.3209,
+      "G": 1.0973,
+      "raw": {
+        "L": 1.0002099165748375,
+        "L_runtime": 1.0000658289381772,
+        "T": 1.0000126186435379,
+        "M": 1.3209214218140735,
+        "G": 1.0972978792764059
+      },
+      "per_metric": {
+        "load": 1.0009,
+        "ttft": 1.0002,
+        "tpot": 0.9999,
+        "prefill": 1.0002,
+        "decode": 0.9999,
+        "seq4": 1.0,
+        "vram": 1.8554,
+        "peak_rss": 1.0,
+        "steady_rss": 1.0009,
+        "private_dirty": 1.0015
+      }
+    },
+    {
+      "L": 1.0002,
+      "L_runtime": 1.0001,
+      "T": 0.9999,
+      "M": 1.3212,
+      "G": 1.0973,
+      "raw": {
+        "L": 1.000186857165859,
+        "L_runtime": 1.000098351149584,
+        "T": 0.9999406480573659,
+        "M": 1.32118089070371,
+        "G": 1.0973349626569293
+      },
+      "per_metric": {
+        "load": 1.0005,
+        "ttft": 1.0,
+        "tpot": 1.0002,
+        "prefill": 0.9998,
+        "decode": 1.0002,
+        "seq4": 0.9998,
+        "vram": 1.8554,
+        "peak_rss": 1.0003,
+        "steady_rss": 1.0013,
+        "private_dirty": 1.0021
+      }
+    }
+  ],
+  "baseline_trials": [
+    {
+      "load_s": 48.3188,
+      "ttft_short_ms": 13.942,
+      "tpot_short_ms": 12.877,
+      "decode_short_tok_s": 77.66,
+      "ttft_long_ms": 23.831,
+      "tpot_long_ms": 12.872,
+      "prefill_long_tok_s": 12338.365,
+      "decode_long_tok_s": 77.685,
+      "seq4_tok_s": 310.12,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4451.4,
+      "steady_rss_mib": 1157.6,
+      "anon_dirty_mib": 810.0
+    },
+    {
+      "load_s": 2.4606,
+      "ttft_short_ms": 13.78,
+      "tpot_short_ms": 12.712,
+      "decode_short_tok_s": 78.665,
+      "ttft_long_ms": 23.081,
+      "tpot_long_ms": 12.778,
+      "prefill_long_tok_s": 12737.96,
+      "decode_long_tok_s": 78.26,
+      "seq4_tok_s": 313.38,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4453.4,
+      "steady_rss_mib": 1157.4,
+      "anon_dirty_mib": 809.9
+    },
+    {
+      "load_s": 2.4329,
+      "ttft_short_ms": 13.777,
+      "tpot_short_ms": 12.711,
+      "decode_short_tok_s": 78.67,
+      "ttft_long_ms": 23.09,
+      "tpot_long_ms": 12.779,
+      "prefill_long_tok_s": 12732.3,
+      "decode_long_tok_s": 78.255,
+      "seq4_tok_s": 313.505,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4454.4,
+      "steady_rss_mib": 1158.6,
+      "anon_dirty_mib": 810.3
+    },
+    {
+      "load_s": 2.4327,
+      "ttft_short_ms": 13.776,
+      "tpot_short_ms": 12.706,
+      "decode_short_tok_s": 78.705,
+      "ttft_long_ms": 23.075,
+      "tpot_long_ms": 12.774,
+      "prefill_long_tok_s": 12740.955,
+      "decode_long_tok_s": 78.28,
+      "seq4_tok_s": 313.485,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4453.0,
+      "steady_rss_mib": 1158.3,
+      "anon_dirty_mib": 810.0
+    },
+    {
+      "load_s": 2.4485,
+      "ttft_short_ms": 13.777,
+      "tpot_short_ms": 12.712,
+      "decode_short_tok_s": 78.67,
+      "ttft_long_ms": 23.079,
+      "tpot_long_ms": 12.78,
+      "prefill_long_tok_s": 12738.79,
+      "decode_long_tok_s": 78.25,
+      "seq4_tok_s": 313.44,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4453.9,
+      "steady_rss_mib": 1158.2,
+      "anon_dirty_mib": 810.0
+    },
+    {
+      "load_s": 2.4426,
+      "ttft_short_ms": 13.774,
+      "tpot_short_ms": 12.704,
+      "decode_short_tok_s": 78.715,
+      "ttft_long_ms": 23.063,
+      "tpot_long_ms": 12.776,
+      "prefill_long_tok_s": 12747.53,
+      "decode_long_tok_s": 78.275,
+      "seq4_tok_s": 313.535,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4453.5,
+      "steady_rss_mib": 1158.4,
+      "anon_dirty_mib": 810.0
+    },
+    {
+      "load_s": 2.4477,
+      "ttft_short_ms": 13.783,
+      "tpot_short_ms": 12.709,
+      "decode_short_tok_s": 78.69,
+      "ttft_long_ms": 23.078,
+      "tpot_long_ms": 12.776,
+      "prefill_long_tok_s": 12739.425,
+      "decode_long_tok_s": 78.265,
+      "seq4_tok_s": 313.425,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4452.3,
+      "steady_rss_mib": 1157.7,
+      "anon_dirty_mib": 810.0
+    },
+    {
+      "load_s": 2.44,
+      "ttft_short_ms": 13.771,
+      "tpot_short_ms": 12.707,
+      "decode_short_tok_s": 78.7,
+      "ttft_long_ms": 23.067,
+      "tpot_long_ms": 12.776,
+      "prefill_long_tok_s": 12745.605,
+      "decode_long_tok_s": 78.275,
+      "seq4_tok_s": 313.585,
+      "peak_vram_mib": 34982,
+      "peak_rss_mib": 4453.2,
+      "steady_rss_mib": 1158.2,
+      "anon_dirty_mib": 810.1
+    }
+  ],
+  "evolved_trials": [
+    {
+      "load_s": 2.779,
+      "ttft_short_ms": 13.788,
+      "tpot_short_ms": 12.71,
+      "decode_short_tok_s": 78.675,
+      "ttft_long_ms": 23.067,
+      "tpot_long_ms": 12.776,
+      "prefill_long_tok_s": 12745.385,
+      "decode_long_tok_s": 78.27,
+      "seq4_tok_s": 313.42,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4452.3,
+      "steady_rss_mib": 1157.2,
+      "anon_dirty_mib": 808.8
+    },
+    {
+      "load_s": 2.4961,
+      "ttft_short_ms": 13.774,
+      "tpot_short_ms": 12.709,
+      "decode_short_tok_s": 78.685,
+      "ttft_long_ms": 23.07,
+      "tpot_long_ms": 12.774,
+      "prefill_long_tok_s": 12744.265,
+      "decode_long_tok_s": 78.29,
+      "seq4_tok_s": 313.405,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4451.2,
+      "steady_rss_mib": 1156.4,
+      "anon_dirty_mib": 808.7
+    },
+    {
+      "load_s": 2.4419,
+      "ttft_short_ms": 13.772,
+      "tpot_short_ms": 12.704,
+      "decode_short_tok_s": 78.71,
+      "ttft_long_ms": 23.077,
+      "tpot_long_ms": 12.773,
+      "prefill_long_tok_s": 12740.03,
+      "decode_long_tok_s": 78.29,
+      "seq4_tok_s": 313.485,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4451.8,
+      "steady_rss_mib": 1156.9,
+      "anon_dirty_mib": 808.8
+    },
+    {
+      "load_s": 2.4262,
+      "ttft_short_ms": 13.8,
+      "tpot_short_ms": 12.707,
+      "decode_short_tok_s": 78.69,
+      "ttft_long_ms": 23.068,
+      "tpot_long_ms": 12.776,
+      "prefill_long_tok_s": 12745.15,
+      "decode_long_tok_s": 78.27,
+      "seq4_tok_s": 313.485,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4451.8,
+      "steady_rss_mib": 1156.3,
+      "anon_dirty_mib": 808.8
+    },
+    {
+      "load_s": 2.4258,
+      "ttft_short_ms": 13.775,
+      "tpot_short_ms": 12.706,
+      "decode_short_tok_s": 78.705,
+      "ttft_long_ms": 23.062,
+      "tpot_long_ms": 12.774,
+      "prefill_long_tok_s": 12748.24,
+      "decode_long_tok_s": 78.285,
+      "seq4_tok_s": 313.51,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4449.7,
+      "steady_rss_mib": 1154.8,
+      "anon_dirty_mib": 809.0
+    },
+    {
+      "load_s": 2.4196,
+      "ttft_short_ms": 13.795,
+      "tpot_short_ms": 12.708,
+      "decode_short_tok_s": 78.69,
+      "ttft_long_ms": 23.066,
+      "tpot_long_ms": 12.777,
+      "prefill_long_tok_s": 12745.91,
+      "decode_long_tok_s": 78.27,
+      "seq4_tok_s": 313.5,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4452.0,
+      "steady_rss_mib": 1157.1,
+      "anon_dirty_mib": 808.7
+    },
+    {
+      "load_s": 2.4456,
+      "ttft_short_ms": 13.779,
+      "tpot_short_ms": 12.71,
+      "decode_short_tok_s": 78.675,
+      "ttft_long_ms": 23.075,
+      "tpot_long_ms": 12.777,
+      "prefill_long_tok_s": 12741.36,
+      "decode_long_tok_s": 78.27,
+      "seq4_tok_s": 313.425,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4452.2,
+      "steady_rss_mib": 1156.7,
+      "anon_dirty_mib": 808.8
+    },
+    {
+      "load_s": 2.4388,
+      "ttft_short_ms": 13.768,
+      "tpot_short_ms": 12.705,
+      "decode_short_tok_s": 78.71,
+      "ttft_long_ms": 23.072,
+      "tpot_long_ms": 12.773,
+      "prefill_long_tok_s": 12742.46,
+      "decode_long_tok_s": 78.29,
+      "seq4_tok_s": 313.53,
+      "peak_vram_mib": 18854,
+      "peak_rss_mib": 4451.7,
+      "steady_rss_mib": 1156.7,
+      "anon_dirty_mib": 808.4
+    }
+  ],
+  "baseline_trial_meta": [
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_base/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    }
+  ],
+  "evolved_trial_meta": [
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+        "ext_sha256": "8045505e33565073dfc77dfd68ee2765d15d7fe79284192651b2d18b86007810",
+        "rt_file": "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "5868ce88f59ac478eed9d59e0fe44b3a7b78b99d953c9ed1a60313b317b146df",
+        "loaded_target_sos": [
+          "/content/contest/t4/repos/InfiniLM_evolved/python/_infinilm.cpython-313-x86_64-linux-gnu.so",
+          "/content/contest/t4/repos/InfiniLM_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    }
+  ]
+}

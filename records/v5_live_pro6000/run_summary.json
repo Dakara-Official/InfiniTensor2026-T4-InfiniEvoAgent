@@ -1,0 +1,98 @@
+{
+  "run_id": "v5_live_pro6000",
+  "contract_sha256": "9c3ab999128077588755dc559e76ada34c191c884481de55d1e9177b0a2e72d0",
+  "rounds_executed": 4,
+  "accepted_commits": [
+    "06aa9a5d166ca36d49309b8a0cc1d2c8c4974b14",
+    "dc66d2e9b38544385001f691c666e6b6f4adc5e6"
+  ],
+  "final_state": "PROMOTED",
+  "cumulative_patch_path": "/content/contest/t4/v5_live_pro6000/cumulative.patch",
+  "ledger_head": "4a5a24033aeadee9df45235c668cc76e74dbc787db92f72052216e0a4bcc3d63",
+  "ledger_events": 42,
+  "series_metrics": [
+    {
+      "version": "v0_baseline",
+      "round": 0,
+      "metrics": {
+        "load_s": 2.308,
+        "ttft_short_ms": 13.03,
+        "ttft_long_ms": 12.85,
+        "tpot_short_ms": 12.92,
+        "tpot_long_ms": 12.92,
+        "prefill_long_tok_s": 306.0,
+        "decode_short_tok_s": 77.38,
+        "decode_long_tok_s": 77.38,
+        "seq4_tok_s": 306.0,
+        "peak_vram_mib": 34660.0,
+        "peak_rss_mib": 4453.3,
+        "steady_rss_mib": 1150.2,
+        "anon_dirty_mib": 801.6,
+        "device": "cuda",
+        "bottleneck": "vram"
+      },
+      "gains": {
+        "L": 1.0,
+        "T": 1.0,
+        "M": 1.0,
+        "G": 1.0
+      }
+    },
+    {
+      "version": "v1_round01",
+      "round": 1,
+      "commit": "06aa9a5d166ca36d49309b8a0cc1d2c8c4974b14",
+      "metrics": {
+        "load_s": 2.298,
+        "ttft_short_ms": 13.08,
+        "ttft_long_ms": 12.79,
+        "tpot_short_ms": 12.76,
+        "tpot_long_ms": 12.73,
+        "prefill_long_tok_s": 309.05,
+        "decode_short_tok_s": 78.38,
+        "decode_long_tok_s": 78.54,
+        "seq4_tok_s": 309.05,
+        "peak_vram_mib": 20836.0,
+        "peak_rss_mib": 4452.3,
+        "steady_rss_mib": 1156.0,
+        "anon_dirty_mib": 807.2
+      },
+      "gains": {
+        "L": 1.0072,
+        "L_runtime": 1.0071,
+        "T": 1.0116,
+        "M": 1.2562,
+        "G": 1.0857
+      }
+    },
+    {
+      "version": "v2_round03",
+      "round": 3,
+      "commit": "dc66d2e9b38544385001f691c666e6b6f4adc5e6",
+      "metrics": {
+        "load_s": 2.296,
+        "ttft_short_ms": 13.03,
+        "ttft_long_ms": 12.75,
+        "tpot_short_ms": 12.71,
+        "tpot_long_ms": 12.73,
+        "prefill_long_tok_s": 309.2,
+        "decode_short_tok_s": 78.7,
+        "decode_long_tok_s": 78.58,
+        "seq4_tok_s": 309.2,
+        "peak_vram_mib": 18532.0,
+        "peak_rss_mib": 4452.0,
+        "steady_rss_mib": 1155.6,
+        "anon_dirty_mib": 807.2
+      },
+      "gains": {
+        "L": 1.0095,
+        "L_runtime": 1.0098,
+        "T": 1.0128,
+        "M": 1.3243,
+        "G": 1.1063
+      }
+    }
+  ],
+  "total_tokens": 231536,
+  "total_llm_s": 408.552
+}

@@ -1,0 +1,46 @@
+{
+  "device": "cuda",
+  "plans": {
+    "cuda_16gb": {
+      "device": "cuda",
+      "dtype": "float16",
+      "cache_type": "static",
+      "attn_backend": "flash-attn",
+      "max_cache_len": 1024,
+      "max_batch_size": 2,
+      "enable_graph": 1,
+      "vram_budget_mib": 16384,
+      "measured_peak_vram_mib": 18532.0,
+      "fits_budget": false
+    },
+    "cuda_24gb": {
+      "device": "cuda",
+      "dtype": "bfloat16",
+      "cache_type": "paged",
+      "attn_backend": "flash-attn",
+      "max_cache_len": 2048,
+      "max_batch_size": 4,
+      "enable_graph": 1,
+      "vram_budget_mib": 24576,
+      "measured_peak_vram_mib": 18532.0,
+      "fits_budget": true
+    },
+    "cuda_64gb": {
+      "device": "cuda",
+      "dtype": "bfloat16",
+      "cache_type": "paged",
+      "attn_backend": "flash-attn",
+      "max_cache_len": 4096,
+      "max_batch_size": 16,
+      "enable_graph": 1,
+      "vram_budget_mib": 65536,
+      "measured_peak_vram_mib": 18532.0,
+      "fits_budget": true
+    }
+  },
+  "emitted_profiles": [
+    "edge_cuda_16gb.env",
+    "edge_cuda_24gb.env",
+    "edge_cuda_64gb.env"
+  ]
+}

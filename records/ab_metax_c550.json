@@ -1,0 +1,879 @@
+{
+  "timestamp_utc": "2026-12-23T09:57:37Z",
+  "baseline_repo": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base",
+  "baseline_sha": "3d46cab0e71b895d331c0edd5ba45df6f09d1b62",
+  "baseline_tree_sha": "0abc4875421f791a33a27392613a63f1f7a5857c",
+  "evolved_repo": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved",
+  "evolved_sha": "8694c76266adca89f723188e63fa247dda59a245",
+  "evolved_tree_sha": "b9972befdf6d59b045f4f52c446c17180ba5d9c8",
+  "gpu_preflight_snapshot": "mx-smi  version: 3.100.1\n\n=================== MetaX System Management Interface Log ===================\nTimestamp                                         : Wed Dec 23 09:45:47 2026\n\nAttached GPUs                                     : 2\n+---------------------------------------------------------------------------------+\n| MX-SMI 3.100.1                     Kernel Mode Driver Version: 3.100.1          |\n| MACA Version: 3.10.2.6             BIOS Version: 1.38.5.0                       |\n|------------------+-----------------+---------------------+----------------------|\n| Board       Name | GPU   Persist-M | Bus-id              | GPU-Util      sGPU-M |\n| Pwr:Usage/Cap    | Temp       Perf | Memory-Usage        | GPU-State            |\n|==================+=================+=====================+======================|\n| 0     MetaX C550 | 0           Off | 0000:3a:00.0        | 0%          Disabled |\n| 96W / 450W       | 38C          P0 | 860/65536 MiB       | Available            |\n+------------------+-----------------+---------------------+----------------------+\n| 1     MetaX C550 | 1           Off | 0000:4d:00.0        | 0%          Disabled |\n| 96W / 450W       | 40C          P0 | 860/65536 MiB       | Available            |\n+------------------+-----------------+---------------------+----------------------+\n\n+---------------------------------------------------------------------------------+\n| Process:                                                                        |\n|  GPU                    PID         Process Name                 GPU Memory     |\n|                                                                  Usage(MiB)     |\n|=================================================================================|\n|  no process found                                                               |\n+---------------------------------------------------------------------------------+\n\nEnd of Log\n",
+  "device": "metax",
+  "dtype": "bfloat16",
+  "pairs": 8,
+  "inner_repeats": 4,
+  "oracle_all_pass": true,
+  "oracle_details": [
+    {
+      "pair": 0,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 1,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 2,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 3,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 4,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 5,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 6,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    },
+    {
+      "pair": 7,
+      "ok": true,
+      "code": "ORACLE_PASS",
+      "detail": "9/9 exact greedy parity + all timed repeats verified",
+      "baseline_ok": true,
+      "baseline_code": "ORACLE_PASS",
+      "evolved_ok": true,
+      "evolved_code": "ORACLE_PASS"
+    }
+  ],
+  "baseline_median": {
+    "load_s": 7.569,
+    "ttft_short_ms": 17.848,
+    "tpot_short_ms": 15.006,
+    "decode_short_tok_s": 66.642,
+    "ttft_long_ms": 37.683,
+    "tpot_long_ms": 15.114,
+    "prefill_long_tok_s": 7801.882,
+    "decode_long_tok_s": 66.165,
+    "seq4_tok_s": 246.863,
+    "peak_vram_mib": 34704.0,
+    "peak_rss_mib": 13926.65,
+    "steady_rss_mib": 10728.5,
+    "anon_dirty_mib": 8338.0
+  },
+  "evolved_median": {
+    "load_s": 7.405,
+    "ttft_short_ms": 17.779,
+    "tpot_short_ms": 15.034,
+    "decode_short_tok_s": 66.515,
+    "ttft_long_ms": 37.643,
+    "tpot_long_ms": 15.138,
+    "prefill_long_tok_s": 7810.26,
+    "decode_long_tok_s": 66.06,
+    "seq4_tok_s": 247.245,
+    "peak_vram_mib": 18576.0,
+    "peak_rss_mib": 13935.85,
+    "steady_rss_mib": 10728.35,
+    "anon_dirty_mib": 8337.75
+  },
+  "median_gains": {
+    "L": 1.0045,
+    "L_runtime": 1.0004,
+    "T": 1.0001,
+    "M": 1.3245,
+    "G": 1.0999,
+    "raw": {
+      "L": 1.0044783744162835,
+      "L_runtime": 1.0003712359068797,
+      "T": 1.0001103551479738,
+      "M": 1.3244730727136556,
+      "G": 1.0998763982413267
+    },
+    "per_metric": {
+      "load": 1.0221,
+      "ttft": 1.0025,
+      "tpot": 0.9983,
+      "prefill": 1.0011,
+      "decode": 0.9983,
+      "seq4": 1.0015,
+      "vram": 1.8682,
+      "peak_rss": 0.9993,
+      "steady_rss": 1.0,
+      "private_dirty": 1.0
+    }
+  },
+  "paired_median_gains": {
+    "L": 1.0043,
+    "L_runtime": 0.9997,
+    "T": 0.9994,
+    "M": 1.3246,
+    "G": 1.0998
+  },
+  "paired_sign_tests": {
+    "G": {
+      "wins": 8,
+      "losses": 0,
+      "ties": 0,
+      "p_one_sided": 0.003906,
+      "p_two_sided": 0.007812
+    },
+    "L": {
+      "wins": 7,
+      "losses": 1,
+      "ties": 0,
+      "p_one_sided": 0.035156,
+      "p_two_sided": 0.070312
+    },
+    "L_runtime": {
+      "wins": 4,
+      "losses": 4,
+      "ties": 0,
+      "p_one_sided": 0.636719,
+      "p_two_sided": 1.0
+    },
+    "T": {
+      "wins": 4,
+      "losses": 4,
+      "ties": 0,
+      "p_one_sided": 0.636719,
+      "p_two_sided": 1.0
+    },
+    "M": {
+      "wins": 8,
+      "losses": 0,
+      "ties": 0,
+      "p_one_sided": 0.003906,
+      "p_two_sided": 0.007812
+    }
+  },
+  "pair_gains": [
+    {
+      "L": 1.0048,
+      "L_runtime": 1.0112,
+      "T": 1.0146,
+      "M": 1.3251,
+      "G": 1.1055,
+      "raw": {
+        "L": 1.0048447172794732,
+        "L_runtime": 1.011163883555119,
+        "T": 1.014610737248057,
+        "M": 1.3250992762158418,
+        "G": 1.1054750404388123
+      },
+      "per_metric": {
+        "load": 0.9789,
+        "ttft": 1.0089,
+        "tpot": 1.0134,
+        "prefill": 1.0031,
+        "decode": 1.0134,
+        "seq4": 1.0244,
+        "vram": 1.8682,
+        "peak_rss": 1.0007,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    {
+      "L": 1.0038,
+      "L_runtime": 0.9931,
+      "T": 0.9925,
+      "M": 1.3245,
+      "G": 1.0968,
+      "raw": {
+        "L": 1.0038268856186108,
+        "L_runtime": 0.9931320743213004,
+        "T": 0.9925314137045027,
+        "M": 1.3244502695429057,
+        "G": 1.0968474926598746
+      },
+      "per_metric": {
+        "load": 1.0464,
+        "ttft": 0.9905,
+        "tpot": 0.9957,
+        "prefill": 1.0018,
+        "decode": 0.9957,
+        "seq4": 0.9823,
+        "vram": 1.8682,
+        "peak_rss": 0.9993,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    {
+      "L": 1.0017,
+      "L_runtime": 1.0009,
+      "T": 1.0004,
+      "M": 1.3248,
+      "G": 1.0991,
+      "raw": {
+        "L": 1.001740863744882,
+        "L_runtime": 1.000891371462273,
+        "T": 1.0003688559149442,
+        "M": 1.3248443392121072,
+        "G": 1.0990736664367384
+      },
+      "per_metric": {
+        "load": 1.0058,
+        "ttft": 1.0022,
+        "tpot": 0.9996,
+        "prefill": 1.0005,
+        "decode": 0.9996,
+        "seq4": 1.0012,
+        "vram": 1.8682,
+        "peak_rss": 1.0001,
+        "steady_rss": 1.0001,
+        "private_dirty": 1.0001
+      }
+    },
+    {
+      "L": 1.0083,
+      "L_runtime": 1.0014,
+      "T": 1.0017,
+      "M": 1.3245,
+      "G": 1.1019,
+      "raw": {
+        "L": 1.0083063165834598,
+        "L_runtime": 1.0013948260716474,
+        "T": 1.0017278282088793,
+        "M": 1.3244634651274743,
+        "G": 1.1018625008260472
+      },
+      "per_metric": {
+        "load": 1.0382,
+        "ttft": 1.0047,
+        "tpot": 0.9981,
+        "prefill": 0.9999,
+        "decode": 0.9981,
+        "seq4": 1.0072,
+        "vram": 1.8682,
+        "peak_rss": 0.9993,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    {
+      "L": 1.0127,
+      "L_runtime": 0.9977,
+      "T": 0.9967,
+      "M": 1.3245,
+      "G": 1.1016,
+      "raw": {
+        "L": 1.012740404596122,
+        "L_runtime": 0.9976590358055907,
+        "T": 0.9966781225442812,
+        "M": 1.324465938829423,
+        "G": 1.1016186646283932
+      },
+      "per_metric": {
+        "load": 1.0764,
+        "ttft": 0.9995,
+        "tpot": 0.9958,
+        "prefill": 1.0023,
+        "decode": 0.9959,
+        "seq4": 0.9936,
+        "vram": 1.8682,
+        "peak_rss": 0.9993,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    {
+      "L": 1.0022,
+      "L_runtime": 0.9974,
+      "T": 0.9987,
+      "M": 1.3245,
+      "G": 1.0985,
+      "raw": {
+        "L": 1.0021873872560907,
+        "L_runtime": 0.9973915256951429,
+        "T": 0.9986950461810217,
+        "M": 1.3244850401388344,
+        "G": 1.0985241997858295
+      },
+      "per_metric": {
+        "load": 1.0216,
+        "ttft": 0.9973,
+        "tpot": 0.9975,
+        "prefill": 0.9995,
+        "decode": 0.9975,
+        "seq4": 0.9995,
+        "vram": 1.8682,
+        "peak_rss": 0.9993,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    {
+      "L": 1.0092,
+      "L_runtime": 1.014,
+      "T": 0.997,
+      "M": 1.3248,
+      "G": 1.1005,
+      "raw": {
+        "L": 1.0092439018614603,
+        "L_runtime": 1.0140009350204664,
+        "T": 0.9969900317114598,
+        "M": 1.3247581392014895,
+        "G": 1.100545110970822
+      },
+      "per_metric": {
+        "load": 0.9982,
+        "ttft": 1.03,
+        "tpot": 0.9983,
+        "prefill": 1.0015,
+        "decode": 0.9983,
+        "seq4": 0.9923,
+        "vram": 1.8682,
+        "peak_rss": 1.0,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    {
+      "L": 0.9998,
+      "L_runtime": 0.9985,
+      "T": 1.0,
+      "M": 1.3248,
+      "G": 1.0982,
+      "raw": {
+        "L": 0.9997943845864422,
+        "L_runtime": 0.9985387409698282,
+        "T": 1.0000445265474631,
+        "M": 1.3247880075583862,
+        "G": 1.09822705769529
+      },
+      "per_metric": {
+        "load": 1.0044,
+        "ttft": 0.9978,
+        "tpot": 0.9993,
+        "prefill": 1.0018,
+        "decode": 0.9992,
+        "seq4": 0.9997,
+        "vram": 1.8682,
+        "peak_rss": 1.0,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    }
+  ],
+  "baseline_trials": [
+    {
+      "load_s": 7.4032,
+      "ttft_short_ms": 18.087,
+      "tpot_short_ms": 15.236,
+      "decode_short_tok_s": 65.635,
+      "ttft_long_ms": 37.802,
+      "tpot_long_ms": 15.34,
+      "prefill_long_tok_s": 7777.28,
+      "decode_long_tok_s": 65.19,
+      "seq4_tok_s": 241.9,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13936.2,
+      "steady_rss_mib": 10728.3,
+      "anon_dirty_mib": 8337.7
+    },
+    {
+      "load_s": 7.7504,
+      "ttft_short_ms": 17.548,
+      "tpot_short_ms": 14.979,
+      "decode_short_tok_s": 66.76,
+      "ttft_long_ms": 37.664,
+      "tpot_long_ms": 15.079,
+      "prefill_long_tok_s": 7805.825,
+      "decode_long_tok_s": 66.315,
+      "seq4_tok_s": 248.965,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13926.7,
+      "steady_rss_mib": 10728.5,
+      "anon_dirty_mib": 8338.0
+    },
+    {
+      "load_s": 7.4155,
+      "ttft_short_ms": 17.834,
+      "tpot_short_ms": 14.991,
+      "decode_short_tok_s": 66.71,
+      "ttft_long_ms": 37.622,
+      "tpot_long_ms": 15.095,
+      "prefill_long_tok_s": 7814.51,
+      "decode_long_tok_s": 66.25,
+      "seq4_tok_s": 247.375,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13937.9,
+      "steady_rss_mib": 10729.5,
+      "anon_dirty_mib": 8338.9
+    },
+    {
+      "load_s": 7.6297,
+      "ttft_short_ms": 17.919,
+      "tpot_short_ms": 15.011,
+      "decode_short_tok_s": 66.615,
+      "ttft_long_ms": 37.686,
+      "tpot_long_ms": 15.12,
+      "prefill_long_tok_s": 7801.38,
+      "decode_long_tok_s": 66.135,
+      "seq4_tok_s": 245.075,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13926.4,
+      "steady_rss_mib": 10728.6,
+      "anon_dirty_mib": 8338.0
+    },
+    {
+      "load_s": 7.9562,
+      "ttft_short_ms": 17.861,
+      "tpot_short_ms": 15.018,
+      "decode_short_tok_s": 66.585,
+      "ttft_long_ms": 37.694,
+      "tpot_long_ms": 15.126,
+      "prefill_long_tok_s": 7799.635,
+      "decode_long_tok_s": 66.11,
+      "seq4_tok_s": 246.31,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13926.6,
+      "steady_rss_mib": 10728.6,
+      "anon_dirty_mib": 8338.0
+    },
+    {
+      "load_s": 7.562,
+      "ttft_short_ms": 17.566,
+      "tpot_short_ms": 14.95,
+      "decode_short_tok_s": 66.885,
+      "ttft_long_ms": 37.671,
+      "tpot_long_ms": 15.05,
+      "prefill_long_tok_s": 7804.555,
+      "decode_long_tok_s": 66.445,
+      "seq4_tok_s": 248.895,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13926.6,
+      "steady_rss_mib": 10728.5,
+      "anon_dirty_mib": 8338.0
+    },
+    {
+      "load_s": 7.5752,
+      "ttft_short_ms": 17.936,
+      "tpot_short_ms": 15.006,
+      "decode_short_tok_s": 66.64,
+      "ttft_long_ms": 37.681,
+      "tpot_long_ms": 15.114,
+      "prefill_long_tok_s": 7802.385,
+      "decode_long_tok_s": 66.165,
+      "seq4_tok_s": 246.35,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13927.1,
+      "steady_rss_mib": 10728.3,
+      "anon_dirty_mib": 8338.0
+    },
+    {
+      "load_s": 7.4964,
+      "ttft_short_ms": 17.68,
+      "tpot_short_ms": 15.006,
+      "decode_short_tok_s": 66.645,
+      "ttft_long_ms": 37.728,
+      "tpot_long_ms": 15.114,
+      "prefill_long_tok_s": 7792.585,
+      "decode_long_tok_s": 66.165,
+      "seq4_tok_s": 248.4,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13907.6,
+      "steady_rss_mib": 10727.8,
+      "anon_dirty_mib": 8337.3
+    }
+  ],
+  "evolved_trials": [
+    {
+      "load_s": 7.5629,
+      "ttft_short_ms": 17.822,
+      "tpot_short_ms": 15.036,
+      "decode_short_tok_s": 66.505,
+      "ttft_long_ms": 37.687,
+      "tpot_long_ms": 15.136,
+      "prefill_long_tok_s": 7801.04,
+      "decode_long_tok_s": 66.07,
+      "seq4_tok_s": 247.795,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13926.4,
+      "steady_rss_mib": 10728.4,
+      "anon_dirty_mib": 8338.0
+    },
+    {
+      "load_s": 7.4067,
+      "ttft_short_ms": 17.917,
+      "tpot_short_ms": 15.04,
+      "decode_short_tok_s": 66.485,
+      "ttft_long_ms": 37.596,
+      "tpot_long_ms": 15.147,
+      "prefill_long_tok_s": 7820.025,
+      "decode_long_tok_s": 66.02,
+      "seq4_tok_s": 244.57,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13936.4,
+      "steady_rss_mib": 10728.6,
+      "anon_dirty_mib": 8337.8
+    },
+    {
+      "load_s": 7.3729,
+      "ttft_short_ms": 17.767,
+      "tpot_short_ms": 14.998,
+      "decode_short_tok_s": 66.675,
+      "ttft_long_ms": 37.602,
+      "tpot_long_ms": 15.099,
+      "prefill_long_tok_s": 7818.61,
+      "decode_long_tok_s": 66.23,
+      "seq4_tok_s": 247.66,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13936.5,
+      "steady_rss_mib": 10728.6,
+      "anon_dirty_mib": 8337.8
+    },
+    {
+      "load_s": 7.3493,
+      "ttft_short_ms": 17.75,
+      "tpot_short_ms": 15.043,
+      "decode_short_tok_s": 66.48,
+      "ttft_long_ms": 37.688,
+      "tpot_long_ms": 15.146,
+      "prefill_long_tok_s": 7800.84,
+      "decode_long_tok_s": 66.02,
+      "seq4_tok_s": 246.83,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13936.0,
+      "steady_rss_mib": 10728.3,
+      "anon_dirty_mib": 8337.7
+    },
+    {
+      "load_s": 7.3915,
+      "ttft_short_ms": 17.918,
+      "tpot_short_ms": 15.078,
+      "decode_short_tok_s": 66.325,
+      "ttft_long_ms": 37.608,
+      "tpot_long_ms": 15.194,
+      "prefill_long_tok_s": 7817.29,
+      "decode_long_tok_s": 65.82,
+      "seq4_tok_s": 244.745,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13936.2,
+      "steady_rss_mib": 10728.2,
+      "anon_dirty_mib": 8337.7
+    },
+    {
+      "load_s": 7.4024,
+      "ttft_short_ms": 17.652,
+      "tpot_short_ms": 14.986,
+      "decode_short_tok_s": 66.725,
+      "ttft_long_ms": 37.69,
+      "tpot_long_ms": 15.09,
+      "prefill_long_tok_s": 7800.48,
+      "decode_long_tok_s": 66.27,
+      "seq4_tok_s": 248.775,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13935.7,
+      "steady_rss_mib": 10728.0,
+      "anon_dirty_mib": 8337.7
+    },
+    {
+      "load_s": 7.5888,
+      "ttft_short_ms": 16.932,
+      "tpot_short_ms": 15.032,
+      "decode_short_tok_s": 66.525,
+      "ttft_long_ms": 37.626,
+      "tpot_long_ms": 15.14,
+      "prefill_long_tok_s": 7813.855,
+      "decode_long_tok_s": 66.05,
+      "seq4_tok_s": 244.465,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13927.4,
+      "steady_rss_mib": 10728.6,
+      "anon_dirty_mib": 8338.0
+    },
+    {
+      "load_s": 7.4632,
+      "ttft_short_ms": 17.791,
+      "tpot_short_ms": 15.018,
+      "decode_short_tok_s": 66.585,
+      "ttft_long_ms": 37.66,
+      "tpot_long_ms": 15.123,
+      "prefill_long_tok_s": 7806.665,
+      "decode_long_tok_s": 66.125,
+      "seq4_tok_s": 248.325,
+      "peak_vram_mib": 18576,
+      "peak_rss_mib": 13907.3,
+      "steady_rss_mib": 10727.7,
+      "anon_dirty_mib": 8337.2
+    }
+  ],
+  "baseline_trial_meta": [
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_base/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    }
+  ],
+  "evolved_trial_meta": [
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    },
+    {
+      "engine_dtype": "bfloat16",
+      "runner_dtype": "bfloat16",
+      "bin_hashes": {
+        "ext_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+        "ext_sha256": "752d8e3986e18aef76c5305592ffb82cd4b8ce5974c2cacac99a3bb45d5d3d0c",
+        "rt_file": "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so",
+        "rt_sha256": "af38e718934384a86b8460ac57c85d189bafe1ec6452aa1760a1d4173966ae43",
+        "loaded_target_sos": [
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/_infinilm.cpython-312-x86_64-linux-gnu.so",
+          "/data/contest/t4-agent-p2/runs/cleanroom_v47_ab8/cleanroom_evolved/python/infinilm/_lib/libinfinilm_runtime.so"
+        ]
+      }
+    }
+  ]
+}

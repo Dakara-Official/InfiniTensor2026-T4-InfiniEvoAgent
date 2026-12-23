@@ -1,0 +1,37 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Compiled C/C++ shared libraries & build caches
+*.so
+*.o
+*.a
+*.gcda
+*.gcno
+.xmake/
+
+# Local evolution run outputs & runtime logs (anchored to repo root so tracked records/ is never ignored)
+/runtime/
+/host_runtime/
+/runs/
+/work_*/
+/target_infinilm_work/
+/cleanroom_*/
+*.pid
+*.tmp
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

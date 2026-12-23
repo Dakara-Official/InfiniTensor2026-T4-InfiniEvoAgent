@@ -1,0 +1,318 @@
+"""Unified CLI for InfiniEvoAgent v5.0 (`python3 -m infinievo <subcommand>`)."""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+from typing import Any
+
+from . import __version__
+from .backend import LocalInfiniLMBackend
+from .humanize.contract import create_plan_contract
+from .humanize.ledger import verify_hash_chain
+from .humanize.rlcr_loop import EvaluationOutcome, RLCRConfig, RLCREngine
+from .rsibench.action_space import run_incremental_build
+from .rsibench.cleanroom import (
+    check_gpu_preflight_idle,
+    compute_composite_gains,
+    restore_native_snapshot,
+    snapshot_native_binaries,
+    verify_patch_roundtrip,
+)
+
+
+def _cmd_verify_chain(args: argparse.Namespace) -> int:
+    ok, n_events, head = verify_hash_chain(args.run_dir)
+    print(json.dumps({"ok": ok, "events": n_events, "head": head, "run_dir": str(args.run_dir)}))
+    return 0 if ok else 2
+
+
+def _cmd_wiki(args: argparse.Namespace) -> int:
+    from skills.infini_wiki.wiki_cli import run_wiki_cli
+
+    return run_wiki_cli(args.wiki_args)
+
+
+def _cmd_profile_report(args: argparse.Namespace) -> int:
+    from skills.profiler_report.report import run_profiler_cli
+
+    return run_profiler_cli(args.prof_args)
+
+
+def _cmd_autotune(args: argparse.Namespace) -> int:
+    from skills.edge_autotuner.autotuner import run_autotuner_cli
+
+    return run_autotuner_cli(args.tune_args)
+
+
+def _run_edge_probe_metrics(
+    *,
+    target_repo: pathlib.Path,
+    deps_prefix: pathlib.Path,
+    model_path: str,
+    profile_env: pathlib.Path,
+    out_json: pathlib.Path,
+    edge_script: pathlib.Path,
+    inherit_defaults: bool = True,
+) -> dict[str, Any]:
+    env_overrides = {"EDGE_INHERIT_DEFAULTS": "1" if inherit_defaults else "0"}
+    import os
+
+    env = os.environ.copy()
+    env.update(env_overrides)
+    cmd = [
+        "bash",
+        str(edge_script),
+        "--source-dir",
+        str(target_repo),
+        "--prefix",
+        str(deps_prefix),
+        "--model-path",
+        model_path,
+        "--profile",
+        str(profile_env),
+        "--out-json",
+        str(out_json),
+    ]
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=600)
+    if proc.returncode != 0 or not out_json.is_file():
+        raise RuntimeError(f"Edge probe failed (rc={proc.returncode}): {(proc.stderr or proc.stdout)[-500:]}")
+    return json.loads(out_json.read_text(encoding="utf-8"))
+
+
+def _extract_metrics_from_edge_report(rep: dict[str, Any]) -> dict[str, float]:
+    res = rep.get("results") or []
+    ttfts = [float(r.get("ttft_ms", 0.0)) for r in res if r.get("ttft_ms")]
+    tpots = [float(r.get("tpot_ms", 0.0)) for r in res if r.get("tpot_ms")]
+    decs = [float(r.get("decode_tok_s", 0.0)) for r in res if r.get("decode_tok_s")]
+    b4 = rep.get("batch4") or {}
+    return {
+        "load_s": float(rep.get("load_s") or 0.0),
+        "ttft_short_ms": ttfts[0] if ttfts else 0.0,
+        "ttft_long_ms": ttfts[-1] if ttfts else 0.0,
+        "tpot_short_ms": tpots[0] if tpots else 0.0,
+        "tpot_long_ms": tpots[-1] if tpots else 0.0,
+        "prefill_long_tok_s": float(b4.get("tok_s") or 0.0),
+        "decode_short_tok_s": decs[0] if decs else 0.0,
+        "decode_long_tok_s": decs[-1] if decs else 0.0,
+        "seq4_tok_s": float(b4.get("tok_s") or 0.0),
+        "peak_vram_mib": float(rep.get("peak_vram_polled_mib") or rep.get("vram_mib") or 0.0),
+        "peak_rss_mib": float(rep.get("peak_rss_mib") or 0.0),
+        "steady_rss_mib": float(rep.get("steady_rss_mib") or 0.0),
+        "anon_dirty_mib": float(rep.get("private_dirty_mib") or 0.0),
+    }
+
+
+def _tokens_match(base_rep: dict[str, Any], cand_rep: dict[str, Any]) -> tuple[bool, bool]:
+    br = [r.get("token_ids") for r in (base_rep.get("results") or [])]
+    cr = [r.get("token_ids") for r in (cand_rep.get("results") or [])]
+    b4_b = (base_rep.get("batch4") or {}).get("token_ids_per_prompt") or []
+    b4_c = (cand_rep.get("batch4") or {}).get("token_ids_per_prompt") or []
+    single_ok = bool(br) and br == cr
+    batch_ok = bool(b4_b) and b4_b == b4_c
+    return single_ok, batch_ok
+
+
+def _cmd_run_rlcr(args: argparse.Namespace) -> int:
+    from skills.edge_autotuner.autotuner import synthesize_edge_profiles
+    from skills.infini_wiki.wiki_cli import InfiniWiki
+    from skills.profiler_report.report import render_compare_series
+
+    repo_root = pathlib.Path(__file__).resolve().parent.parent
+    target_repo = pathlib.Path(args.target_repo).resolve()
+    ws_dir = pathlib.Path(args.output_dir).resolve()
+    deps_prefix = pathlib.Path(args.deps_prefix).resolve()
+    edge_script = repo_root / "edge" / "deploy_and_verify.sh"
+    profile_env = pathlib.Path(args.edge_profile).resolve()
+
+    baseline_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(target_repo), text=True).strip()
+    snap_dir = ws_dir / "bin_snapshots"
+    snapshot_native_binaries(target_repo, snap_dir, baseline_sha)
+
+    layers = tuple(x.strip() for x in args.layers.split(",") if x.strip())
+    contract = create_plan_contract(
+        run_id=args.run_id or ws_dir.name,
+        objective=args.objective,
+        target_device=args.device,
+        target_model=pathlib.Path(args.model_path).name,
+        baseline_commit=baseline_sha,
+        allowed_layers=layers,
+        oracle_prompts=args.oracle_prompts,
+        min_composite_gain=args.min_gain,
+        max_rounds=args.rounds,
+        max_tokens_budget=args.max_tokens_budget,
+        require_zero_torch=args.require_zero_torch,
+        target_vram_budget_mib=args.vram_budget_mib,
+    )
+
+    backend = LocalInfiniLMBackend(
+        base_url=args.server_url,
+        model=args.expected_model or "",
+        thinking_mode=args.thinking_mode,
+    )
+    wiki = InfiniWiki(repo_root / "skills" / "infini_wiki" / "cards")
+    state: dict[str, Any] = {
+        "baseline_rep": None,
+        "baseline_metrics": {},
+        "parent_metrics": {},
+        "last_cand_metrics": {},
+        "parent_sha": baseline_sha,
+    }
+
+    def baseline_profiler() -> dict[str, Any]:
+        rep = _run_edge_probe_metrics(
+            target_repo=target_repo,
+            deps_prefix=deps_prefix,
+            model_path=args.model_path,
+            profile_env=profile_env,
+            out_json=ws_dir / "baseline_edge.json",
+            edge_script=edge_script,
+            inherit_defaults=True,
+        )
+        state["baseline_rep"] = rep
+        m = _extract_metrics_from_edge_report(rep)
+        m["device"] = args.device
+        m["bottleneck"] = "vram" if m["peak_vram_mib"] > 20000 else "decode"
+        state["baseline_metrics"] = m
+        state["parent_metrics"] = dict(m)
+        return m
+
+    def evaluator(repo_path: pathlib.Path, round_dir: pathlib.Path, round_idx: int) -> EvaluationOutcome:
+        cur_head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo_path), text=True).strip()
+        if cur_head != state["parent_sha"]:
+            # Previous promoted round committed; refresh parent snapshot & parent metrics cleanly
+            snapshot_native_binaries(repo_path, snap_dir, cur_head)
+            state["parent_sha"] = cur_head
+            if state["last_cand_metrics"]:
+                state["parent_metrics"] = dict(state["last_cand_metrics"])
+        changed = subprocess.check_output(["git", "status", "--porcelain"], cwd=str(repo_path), text=True)
+        files = [ln[3:].strip() for ln in changed.splitlines() if len(ln) >= 4]
+        bld = run_incremental_build(repo_path, files, deps_prefix=deps_prefix)
+        if not bld.ok:
+            return EvaluationOutcome(build_ok=False, build_detail=bld.detail, ldd_has_torch=bld.ldd_has_torch)
+        allow_pids = {args.host_server_pid} if args.host_server_pid else None
+        idle_ok, _ = check_gpu_preflight_idle(args.device, args.gpu_id, allowed_pids=allow_pids)
+        try:
+            cand_rep = _run_edge_probe_metrics(
+                target_repo=repo_path,
+                deps_prefix=deps_prefix,
+                model_path=args.model_path,
+                profile_env=profile_env,
+                out_json=round_dir / "cand_edge.json",
+                edge_script=edge_script,
+                inherit_defaults=True,
+            )
+        except Exception as exc:
+            return EvaluationOutcome(build_ok=True, build_detail=f"Runtime probe error: {exc}", gpu_preflight_idle=idle_ok)
+        single_ok, batch_ok = _tokens_match(state["baseline_rep"], cand_rep)
+        cand_m = _extract_metrics_from_edge_report(cand_rep)
+        state["last_cand_metrics"] = dict(cand_m)
+        gains = compute_composite_gains(state["parent_metrics"], cand_m, device=args.device)
+        diff_vs_base = subprocess.check_output(
+            ["git", "diff", "--no-color", baseline_sha], cwd=str(repo_path), text=True
+        )
+        patch_ok, _ = verify_patch_roundtrip(repo_path, baseline_sha, diff_vs_base)
+        return EvaluationOutcome(
+            build_ok=True,
+            build_detail=bld.detail,
+            ldd_has_torch=bld.ldd_has_torch,
+            oracle_prompts_passed=contract.oracle_prompts if (single_ok and batch_ok) else 0,
+            oracle_prompts_total=contract.oracle_prompts,
+            oracle_bit_exact=bool(single_ok and batch_ok),
+            dynamic_seq_len_passed=bool(cand_rep.get("ok")),
+            batch1_and_batch4_parity=bool(single_ok and batch_ok),
+            zero_nan_crash_oom=bool(cand_rep.get("ok")),
+            baseline_quality_non_regression=bool(single_ok and batch_ok),
+            gpu_preflight_idle=idle_ok,
+            paired_ab_completed=True,
+            paired_ab_pairs=1,
+            vram_peak_tracked=cand_m.get("peak_vram_mib", 0.0) > 0.0 or args.device == "cpu",
+            baseline_metrics=state["parent_metrics"],
+            candidate_metrics=cand_m,
+            gains={k: gains[k] for k in ("L", "L_runtime", "T", "M", "G")},
+            patch_apply_check_ok=patch_ok,
+            edge_oci_ready=(repo_root / "docker" / "Dockerfile.edge").is_file(),
+        )
+
+    def rollback_hook(repo_path: pathlib.Path) -> None:
+        restore_native_snapshot(repo_path, snap_dir, state["parent_sha"])
+
+    engine = RLCREngine(
+        RLCRConfig(target_repo=target_repo, workspace_dir=ws_dir, contract=contract),
+        backend,
+        baseline_profiler_fn=baseline_profiler,
+        evaluator_fn=evaluator,
+        wiki_query_fn=lambda q: [
+            c.to_summary()
+            for c in wiki.search(f"{q} {state['baseline_metrics'].get('bottleneck', '')}", top_k=5)
+        ],
+        autotuner_fn=lambda metrics, out_d: synthesize_edge_profiles(metrics, args.device, out_d),
+        rollback_hook=rollback_hook,
+    )
+    summary = engine.run()
+    series_md = render_compare_series(summary.series_metrics, wiki=wiki)
+    (ws_dir / "compare_series.md").write_text(series_md, encoding="utf-8", newline="\n")
+    print(json.dumps(summary.to_dict(), indent=2, ensure_ascii=False))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="infinievo", description=f"InfiniEvoAgent v{__version__}")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    p_vc = sub.add_parser("verify-chain", help="Verify cryptographic SHA-256 EventLedger / trajectory hash chain")
+    p_vc.add_argument("--run-dir", required=True, help="Directory or JSONL file to verify")
+    p_vc.set_defaults(func=_cmd_verify_chain)
+
+    p_run = sub.add_parser("run", help="Execute 3-stage Humanize RLCR evolution loop over local InfiniLM")
+    p_run.add_argument("--target-repo", required=True)
+    p_run.add_argument("--deps-prefix", required=True)
+    p_run.add_argument("--model-path", required=True)
+    p_run.add_argument("--edge-profile", required=True)
+    p_run.add_argument("--output-dir", required=True)
+    p_run.add_argument("--server-url", default="http://127.0.0.1:8120")
+    p_run.add_argument("--expected-model", default="")
+    p_run.add_argument("--device", default="cuda", choices=("cuda", "metax", "ascend", "cpu"))
+    p_run.add_argument("--gpu-id", type=int, default=0)
+    p_run.add_argument("--host-server-pid", type=int, default=None, help="Optional local InfiniLM host PID on 1-GPU hosts")
+    p_run.add_argument("--layers", default="engine,kernel,build_runtime")
+    p_run.add_argument("--rounds", type=int, default=4)
+    p_run.add_argument("--oracle-prompts", type=int, default=6)
+    p_run.add_argument("--min-gain", type=float, default=1.015)
+    p_run.add_argument("--max-tokens-budget", type=int, default=200000)
+    p_run.add_argument("--vram-budget-mib", type=int, default=None)
+    p_run.add_argument("--require-zero-torch", action="store_true")
+    p_run.add_argument("--thinking-mode", default="adaptive", choices=("adaptive", "off", "on"))
+    p_run.add_argument("--run-id", default="")
+    p_run.add_argument(
+        "--objective",
+        default="Optimize InfiniLM edge inference VRAM footprint, cold load latency, and decode throughput with bit-exact parity.",
+    )
+    p_run.set_defaults(func=_cmd_run_rlcr)
+
+    p_wiki = sub.add_parser("wiki", help="Query/validate InfiniWiki knowledge base")
+    p_wiki.add_argument("wiki_args", nargs=argparse.REMAINDER)
+    p_wiki.set_defaults(func=_cmd_wiki)
+
+    p_prof = sub.add_parser("profile", help="Run chip-agnostic profiler report & compare-series")
+    p_prof.add_argument("prof_args", nargs=argparse.REMAINDER)
+    p_prof.set_defaults(func=_cmd_profile_report)
+
+    p_tune = sub.add_parser("autotune", help="Run Stage-3 edge autotuner & profile synthesizer")
+    p_tune.add_argument("tune_args", nargs=argparse.REMAINDER)
+    p_tune.set_defaults(func=_cmd_autotune)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

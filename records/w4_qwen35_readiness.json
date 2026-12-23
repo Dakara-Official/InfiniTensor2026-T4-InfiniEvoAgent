@@ -1,0 +1,93 @@
+{
+  "platform": "NVIDIA RTX PRO 6000 Blackwell (sm_120, CUDA 13.0)",
+  "stack": {
+    "infinilm": "3d46cab0e71b895d331c0edd5ba45df6f09d1b62 + final_cumulative.patch (num_blocks=64)",
+    "infiniops": "c81cd47117ca87bc7675c18117bb43eb25301670 (-DBUILD_NVIDIA_W4_MARLIN=ON -DCMAKE_CUDA_ARCHITECTURES=120)",
+    "ops_config": "edge/ops_nvidia_w4.json",
+    "ldd_zero_torch": true,
+    "marlin_symbols_exported": [
+      "W4MarlinGemm",
+      "W4MarlinParameters",
+      "W4MarlinRepack"
+    ]
+  },
+  "qwen3_5_gated_deltanet_probe": {
+    "model": "Qwen/Qwen3.5-0.8B",
+    "architecture": "Qwen3_5ForConditionalGeneration (model_type=qwen3_5, matches official Qwen3.8-27B)",
+    "ok": true,
+    "load_s": 2.996,
+    "gen_s": 0.236,
+    "ntok": 48,
+    "tok_s": 203.39,
+    "trace_by_device": {
+      "cpu": 158,
+      "nvidia": 19202
+    },
+    "trace_key_ops": {
+      "Gemm": 7248,
+      "FusedAddRmsNorm": 2304,
+      "CausalConv1d": 864,
+      "FusedGatedDeltaNetGating": 864,
+      "RecurrentGatedDeltaRule": 846,
+      "ChunkGatedDeltaRule": 18,
+      "FlashAttnWithKvcache": 282,
+      "FlashAttnVarlenFunc": 6
+    }
+  },
+  "marlin_w4a16_evolved_benchmark": {
+    "model": "Qwen/Qwen3-8B-AWQ",
+    "dtype": "float16",
+    "num_blocks": 64,
+    "load_s": 2.508,
+    "vram_mib": 13281,
+    "bs1_tok_s": 166.02,
+    "batch4_tok_s": 649.5,
+    "vs_pro6000_bf16_evolved": {
+      "bs1_speedup": 2.11,
+      "batch4_speedup": 2.07,
+      "vram_saved_vs_baseline_bf16_mib": 21701,
+      "vram_reduction_vs_baseline_bf16_pct": 62.03
+    },
+    "coherent_output_ok": true,
+    "trace_by_device": {
+      "cpu": 399,
+      "nvidia": 32928
+    },
+    "trace_key_ops": {
+      "W4MarlinGemm": 9792,
+      "W4MarlinRepack": 144,
+      "W4MarlinParameters": 144,
+      "FlashAttnWithKvcache": 2376,
+      "FlashAttnVarlenFunc": 72
+    }
+  },
+  "qwen3_5_27b_awq_gap_probe": {
+    "model": "QuantTrio/Qwen3.5-27B-AWQ",
+    "observed_error": "ValueError: AWQ only permits the existing dense lm_head exemption",
+    "root_cause": "Upstream InfiniLM@3d46cab0 awq.cpp / w4_model_plan.hpp initially restricted AWQ unquantized exemptions to lm_head only",
+    "resolution": "Resolved in artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch (7 files, +81/-15) honoring quantization_config.modules_to_not_convert and _remap_qwen3_5"
+  },
+  "qwen3_5_27b_awq_unlocked": {
+    "model": "QuantTrio/Qwen3.5-27B-AWQ",
+    "architecture": "Qwen3_5ForConditionalGeneration (27B hybrid GatedDeltaNet + Attention + Marlin W4A16)",
+    "host_patch": "artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch",
+    "dtype": "float16",
+    "num_blocks": 64,
+    "ldd_zero_torch": true,
+    "load_s": 6.707,
+    "bs1_tok_s": 52.58,
+    "batch4_tok_s": 174.88,
+    "standalone_vram_mib": 39889,
+    "server_vram_mib_49k_kv": 47665,
+    "trace_nvidia_ops": 141485,
+    "trace_key_ops": {
+      "W4MarlinGemm": 37356,
+      "W4MarlinRepack": 283,
+      "CausalConv1d": 6336,
+      "RecurrentGatedDeltaRule": 6192,
+      "ChunkGatedDeltaRule": 144,
+      "FlashAttnWithKvcache": 2064
+    },
+    "used_as_local_host_brain_for": "records/v5_live_pro6000 (42 chained SHA-256 events, 231,536 tokens, 24/24 gates PASS)"
+  }
+}

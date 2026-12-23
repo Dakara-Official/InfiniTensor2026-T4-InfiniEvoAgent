@@ -1,0 +1,32 @@
+commit 1f98f53bfdd30ab68abbd32221fe366d32aa6472
+Author: InfiniEvoAgent <infinievo@local>
+Date:   Wed Dec 23 09:19:14 2026 +0000
+
+    evo(gen-07)[memory]: Reducing num_blocks from 128 to 64 will decrease paged KV cache block co
+    
+    ACCEPT vs parent: L=1.0017 (L_rt=0.9955) T=0.9967 M=1.0535 G=1.017 (max_runtime=1.1240, load=1.0259, pdirty=1.0000) | paired_ab(2/2 consistent: p0:G=1.0172, p1:G=1.0168)
+
+ python/infinilm/llm/llm.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+commit 1bebac2a29b02799d3482542092f1255eb8c689b
+Author: InfiniEvoAgent <infinievo@local>
+Date:   Wed Dec 23 08:59:34 2026 +0000
+
+    evo(gen-04)[memory]: Reduce the number of KV cache blocks (num_blocks) in PagedKVCacheConfig
+    
+    ACCEPT vs parent: L=1.006 (L_rt=1.009) T=1.0088 M=1.0942 G=1.0355 (max_runtime=1.2207, load=0.9961, pdirty=1.0000) | paired_ab(2/2 consistent: p0:G=1.0364, p1:G=1.0347)
+
+ python/infinilm/llm/llm.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+commit 623ed8135e642539268b1d5482a4464e3dd0432d
+Author: InfiniEvoAgent <infinievo@local>
+Date:   Wed Dec 23 08:49:33 2026 +0000
+
+    evo(gen-03)[memory]: Reducing num_blocks from 512 to 256 will decrease peak GPU VRAM by ~50%
+    
+    ACCEPT vs parent: L=0.9987 (L_rt=0.9954) T=0.9961 M=1.149 G=1.0456 (max_runtime=1.3616, load=1.0130, pdirty=1.0000) | paired_ab(2/2 consistent: p0:G=1.0472, p1:G=1.0439)
+
+ python/infinilm/llm/llm.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)

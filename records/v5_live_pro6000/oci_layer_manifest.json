@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "annotations": {
+    "io.infinievo.version": "5.0.0",
+    "io.infinievo.protocol": "RSIBench-Infra-OCI-Layer",
+    "io.infinievo.backend": "cuda",
+    "io.infinievo.patch_sha256": "ebf60e0e1389015e9d4a81365add12fe0359766a87c1240c773a4f0452361240"
+  },
+  "layers": [
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar",
+      "digest": "sha256:95ec5de928a9068b3f1000b81418d5b4278132cd5cce4c9ae9487a12ec42b37d",
+      "size": 40960,
+      "file": "infinievo_edge_layer_cuda.tar"
+    }
+  ]
+}

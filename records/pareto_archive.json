@@ -1,0 +1,259 @@
+[
+  {
+    "generation": 0,
+    "commit": "3d46cab0e71b895d331c0edd5ba45df6f09d1b62",
+    "axis": "baseline",
+    "metrics": {
+      "load_s": 7.5076,
+      "ttft_short_ms": 17.686,
+      "tpot_short_ms": 15.039,
+      "decode_short_tok_s": 66.49,
+      "ttft_long_ms": 37.664,
+      "tpot_long_ms": 15.142,
+      "prefill_long_tok_s": 7805.82,
+      "decode_long_tok_s": 66.04,
+      "seq4_tok_s": 245.3,
+      "peak_vram_mib": 34704,
+      "peak_rss_mib": 13926.6,
+      "steady_rss_mib": 10728.5,
+      "anon_dirty_mib": 8337.9
+    },
+    "gains_vs_baseline": {
+      "L": 1.0,
+      "T": 1.0,
+      "M": 1.0,
+      "G": 1.0
+    }
+  },
+  {
+    "generation": 3,
+    "commit": "623ed8135e642539268b1d5482a4464e3dd0432d",
+    "tag": "evo/gen-03",
+    "axis": "memory",
+    "claim": "Reducing num_blocks from 512 to 256 will decrease peak GPU VRAM by ~50% (from 34412 MiB to ~17206 MiB) by reducing KV-cache block count, while maintaining prefill/decode correctness via paged cache compression.",
+    "files": [
+      "python/infinilm/llm/llm.py"
+    ],
+    "metrics": {
+      "load_s": 7.49,
+      "ttft_short_ms": 17.882,
+      "tpot_short_ms": 15.148,
+      "decode_short_tok_s": 66.015,
+      "ttft_long_ms": 37.819,
+      "tpot_long_ms": 15.251,
+      "prefill_long_tok_s": 7773.98,
+      "decode_long_tok_s": 65.575,
+      "seq4_tok_s": 246.515,
+      "peak_vram_mib": 25488.0,
+      "peak_rss_mib": 13931.6,
+      "steady_rss_mib": 10728.25,
+      "anon_dirty_mib": 8337.8
+    },
+    "gains_vs_parent": {
+      "L": 0.9987,
+      "L_runtime": 0.9954,
+      "T": 0.9961,
+      "M": 1.149,
+      "G": 1.0456,
+      "raw": {
+        "L": 0.9987286728898596,
+        "L_runtime": 0.9954124999233621,
+        "T": 0.9960586423149603,
+        "M": 1.1489969406106522,
+        "G": 1.0455635457876535
+      },
+      "per_metric": {
+        "load": 1.013,
+        "ttft": 0.9971,
+        "tpot": 0.9937,
+        "prefill": 0.9994,
+        "decode": 0.9938,
+        "seq4": 0.9962,
+        "vram": 1.3616,
+        "peak_rss": 1.0,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    "gains_vs_baseline": {
+      "L": 0.9946,
+      "L_runtime": 0.9926,
+      "T": 0.9979,
+      "M": 1.1489,
+      "G": 1.0447,
+      "raw": {
+        "L": 0.9945978834188015,
+        "L_runtime": 0.9926465292915102,
+        "T": 0.9978626293932674,
+        "M": 1.1488601359459365,
+        "G": 1.0447085517011114
+      },
+      "per_metric": {
+        "load": 1.0023,
+        "ttft": 0.9925,
+        "tpot": 0.9928,
+        "prefill": 0.9959,
+        "decode": 0.9929,
+        "seq4": 1.005,
+        "vram": 1.3616,
+        "peak_rss": 0.9996,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    }
+  },
+  {
+    "generation": 4,
+    "commit": "1bebac2a29b02799d3482542092f1255eb8c689b",
+    "tag": "evo/gen-04",
+    "axis": "memory",
+    "claim": "Reduce the number of KV cache blocks (num_blocks) in PagedKVCacheConfig to decrease host memory usage and GPU VRAM footprint.",
+    "files": [
+      "python/infinilm/llm/llm.py"
+    ],
+    "metrics": {
+      "load_s": 7.615,
+      "ttft_short_ms": 17.571,
+      "tpot_short_ms": 15.044,
+      "decode_short_tok_s": 66.475,
+      "ttft_long_ms": 37.82,
+      "tpot_long_ms": 15.154,
+      "prefill_long_tok_s": 7773.84,
+      "decode_long_tok_s": 65.985,
+      "seq4_tok_s": 248.05,
+      "peak_vram_mib": 20880.0,
+      "peak_rss_mib": 13918.15,
+      "steady_rss_mib": 10728.25,
+      "anon_dirty_mib": 8337.65
+    },
+    "gains_vs_parent": {
+      "L": 1.006,
+      "L_runtime": 1.009,
+      "T": 1.0088,
+      "M": 1.0942,
+      "G": 1.0355,
+      "raw": {
+        "L": 1.0060114601415229,
+        "L_runtime": 1.0090004424954593,
+        "T": 1.0087536793367824,
+        "M": 1.0942494066920632,
+        "G": 1.0355429743984392
+      },
+      "per_metric": {
+        "load": 0.9961,
+        "ttft": 1.0129,
+        "tpot": 1.0051,
+        "prefill": 1.0036,
+        "decode": 1.0051,
+        "seq4": 1.0167,
+        "vram": 1.2207,
+        "peak_rss": 1.0009,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    },
+    "gains_vs_baseline": {
+      "L": 0.9973,
+      "L_runtime": 1.0003,
+      "T": 1.0027,
+      "M": 1.2571,
+      "G": 1.0793,
+      "raw": {
+        "L": 0.9973280008070963,
+        "L_runtime": 1.0003164552460657,
+        "T": 1.0026673873808798,
+        "M": 1.2571478252979664,
+        "G": 1.0792624901837409
+      },
+      "per_metric": {
+        "load": 0.9859,
+        "ttft": 1.0012,
+        "tpot": 0.9994,
+        "prefill": 0.9959,
+        "decode": 0.9995,
+        "seq4": 1.0112,
+        "vram": 1.6621,
+        "peak_rss": 1.0006,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    }
+  },
+  {
+    "generation": 7,
+    "commit": "1f98f53bfdd30ab68abbd32221fe366d32aa6472",
+    "tag": "evo/gen-07",
+    "axis": "memory",
+    "claim": "Reducing num_blocks from 128 to 64 will decrease paged KV cache block count and peak GPU VRAM by ~50% (from 20588 MiB to ~10294 MiB) while maintaining prefill capacity via block_size=256.",
+    "files": [
+      "python/infinilm/llm/llm.py"
+    ],
+    "metrics": {
+      "load_s": 7.369,
+      "ttft_short_ms": 17.806,
+      "tpot_short_ms": 15.024,
+      "decode_short_tok_s": 66.555,
+      "ttft_long_ms": 37.662,
+      "tpot_long_ms": 15.133,
+      "prefill_long_tok_s": 7806.335,
+      "decode_long_tok_s": 66.075,
+      "seq4_tok_s": 246.845,
+      "peak_vram_mib": 18576.0,
+      "peak_rss_mib": 13936.45,
+      "steady_rss_mib": 10728.45,
+      "anon_dirty_mib": 8337.75
+    },
+    "gains_vs_parent": {
+      "L": 1.0017,
+      "L_runtime": 0.9955,
+      "T": 0.9967,
+      "M": 1.0535,
+      "G": 1.017,
+      "raw": {
+        "L": 1.0016986388322078,
+        "L_runtime": 0.9954980562088813,
+        "T": 0.9966544371480961,
+        "M": 1.0535358726173232,
+        "G": 1.0169751446182163
+      },
+      "per_metric": {
+        "load": 1.0259,
+        "ttft": 0.9936,
+        "tpot": 0.9974,
+        "prefill": 1.0024,
+        "decode": 0.9973,
+        "seq4": 0.9918,
+        "vram": 1.124,
+        "peak_rss": 0.9987,
+        "steady_rss": 0.9999,
+        "private_dirty": 1.0
+      }
+    },
+    "gains_vs_baseline": {
+      "L": 1.0029,
+      "L_runtime": 0.9987,
+      "T": 1.0025,
+      "M": 1.3244,
+      "G": 1.1002,
+      "raw": {
+        "L": 1.0029152322710244,
+        "L_runtime": 0.9987216787436581,
+        "T": 1.0025185810805277,
+        "M": 1.3244489814021454,
+        "G": 1.1001805528405153
+      },
+      "per_metric": {
+        "load": 1.0188,
+        "ttft": 0.9967,
+        "tpot": 1.0008,
+        "prefill": 1.0001,
+        "decode": 1.0008,
+        "seq4": 1.0063,
+        "vram": 1.8682,
+        "peak_rss": 0.9993,
+        "steady_rss": 1.0,
+        "private_dirty": 1.0
+      }
+    }
+  }
+]

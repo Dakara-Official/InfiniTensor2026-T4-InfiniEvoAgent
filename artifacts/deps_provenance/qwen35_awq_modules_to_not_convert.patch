@@ -1,0 +1,230 @@
+diff --git a/csrc/config/model_config.hpp b/csrc/config/model_config.hpp
+index c9b95e8a..52d593f0 100644
+--- a/csrc/config/model_config.hpp
++++ b/csrc/config/model_config.hpp
+@@ -98,6 +98,10 @@ public:
+         return get_quant_config().get_quantization_method();
+     }
+ 
++    std::shared_ptr<infinilm::quantization::BaseQuantization> get_quantization_for_module(const std::string &module_path) const {
++        return get_quant_config().get_quantization_for_module(module_path);
++    }
++
+     infinilm::runtime::DataType get_dtype() const;
+     infinilm::quantization::QuantScheme get_quant_scheme() const;
+ 
+diff --git a/csrc/config/quant_config.cpp b/csrc/config/quant_config.cpp
+index a79934d8..78631ca2 100644
+--- a/csrc/config/quant_config.cpp
++++ b/csrc/config/quant_config.cpp
+@@ -3,9 +3,35 @@
+ 
+ namespace infinilm::config {
+ QuantConfig::QuantConfig(const nlohmann::json &json) : quantization_config(json) {
++    if (quantization_config.is_object() && quantization_config.contains("modules_to_not_convert")
++        && quantization_config.at("modules_to_not_convert").is_array()) {
++        for (const auto &entry : quantization_config.at("modules_to_not_convert")) {
++            if (!entry.is_string() || entry.get<std::string>().empty()) {
++                throw std::invalid_argument("modules_to_not_convert entries must be non-empty strings");
++            }
++            modules_to_not_convert_.push_back(entry.get<std::string>());
++        }
++    }
+     this->quantization_method = get_quantization_method();
+ }
+ 
++bool QuantConfig::is_module_exempt(const std::string &module_path) const {
++    for (const auto &pat : modules_to_not_convert_) {
++        if (module_path == pat || module_path.find(pat) != std::string::npos) {
++            return true;
++        }
++    }
++    return false;
++}
++
++std::shared_ptr<infinilm::quantization::BaseQuantization>
++QuantConfig::get_quantization_for_module(const std::string &module_path) const {
++    if (is_module_exempt(module_path)) {
++        return std::make_shared<infinilm::quantization::NoneQuantization>(nlohmann::json{});
++    }
++    return quantization_method;
++}
++
+ std::shared_ptr<infinilm::quantization::BaseQuantization>
+ QuantConfig::get_quantization_method() const {
+     if (quantization_config.is_null()) {
+@@ -47,9 +73,8 @@ QuantConfig::get_quantization_method() const {
+         }
+         if (quantization_config.contains("modules_to_not_convert")
+             && !quantization_config.at("modules_to_not_convert").is_null()
+-            && quantization_config.at("modules_to_not_convert") != nlohmann::json::array()
+-            && quantization_config.at("modules_to_not_convert") != nlohmann::json::array({"lm_head"})) {
+-            throw std::invalid_argument(name + " only permits the existing dense lm_head exemption");
++            && !quantization_config.at("modules_to_not_convert").is_array()) {
++            throw std::invalid_argument(name + " modules_to_not_convert must be an array of module names");
+         }
+         for (const char *key : {"modules_to_not_quantize", "modules_to_skip", "skip_modules",
+                                 "modules_to_fuse", "packing_format"}) {
+diff --git a/csrc/config/quant_config.hpp b/csrc/config/quant_config.hpp
+index 84204322..0238af1d 100644
+--- a/csrc/config/quant_config.hpp
++++ b/csrc/config/quant_config.hpp
+@@ -4,6 +4,8 @@
+ #include "nlohmann/json.hpp"
+ #include <optional>
+ #include <stdexcept>
++#include <string>
++#include <vector>
+ 
+ namespace infinilm::config {
+ 
+@@ -15,6 +17,8 @@ public:
+     QuantConfig(const nlohmann::json &json);
+ 
+     std::shared_ptr<infinilm::quantization::BaseQuantization> get_quantization_method() const;
++    bool is_module_exempt(const std::string &module_path) const;
++    std::shared_ptr<infinilm::quantization::BaseQuantization> get_quantization_for_module(const std::string &module_path) const;
+ 
+     infinilm::quantization::QuantScheme get_quant_scheme() const {
+         if (quantization_method != nullptr) {
+@@ -46,6 +50,7 @@ public:
+ private:
+     nlohmann::json quantization_config;
+     std::shared_ptr<infinilm::quantization::BaseQuantization> quantization_method;
++    std::vector<std::string> modules_to_not_convert_;
+ 
+     infinilm::quantization::KVQuantAlgo kv_quant_scheme = infinilm::quantization::KVQuantAlgo::NONE;
+     std::optional<infinilm::runtime::DataType> kv_cache_dtype_ = std::nullopt;
+diff --git a/csrc/layers/mlp/mlp.cpp b/csrc/layers/mlp/mlp.cpp
+index a5a48004..527f5349 100644
+--- a/csrc/layers/mlp/mlp.cpp
++++ b/csrc/layers/mlp/mlp.cpp
+@@ -37,15 +37,17 @@ MLP::MLP(infinilm::runtime::Runtime &runtime, std::shared_ptr<config::ModelConfi
+         throw std::length_error("Explicit MLP projection size or TP geometry is invalid");
+     }
+     use_bias_ = model_config->get_or<bool>("mlp_bias", false);
+-    auto quantization_method = model_config->get_quantization_method();
++    const std::string layer_prefix = "model.layers." + std::to_string(layer_idx) + ".mlp.";
++    auto gate_up_quant = model_config->get_quantization_for_module(layer_prefix + "gate_proj");
++    auto down_quant = model_config->get_quantization_for_module(layer_prefix + "down_proj");
+     try {
+         auto register_fn = [this](const std::string &n, infinilm::weights::Weight p) { this->bind_weight(n, std::move(p)); };
+         // Failed GateUp construction drains its own still-live BaseLinear parameters before returning an error.
+         gate_up_proj_ = std::make_shared<layers::linear::GateUpParallelLinear>(
+             runtime, hidden_size_, intermediate_size_, "gate_proj", "up_proj", register_fn,
+-            quantization_method, use_bias_, dtype, rank_info);
++            gate_up_quant, use_bias_, dtype, rank_info);
+         down_proj_ = std::make_shared<layers::linear::RowParallelLinear>(
+-            runtime, intermediate_size_, hidden_size_, quantization_method,
++            runtime, intermediate_size_, hidden_size_, down_quant,
+             use_bias_, dtype, rank_info.tp_rank, rank_info.tp_size, rank_info.comm);
+         // Keep the member owner alive if map insertion throws.
+         this->bind_child("down_proj", down_proj_);
+diff --git a/csrc/models/qwen3_5/qwen3_5_attention.cpp b/csrc/models/qwen3_5/qwen3_5_attention.cpp
+index 52d80ebf..524d56d4 100644
+--- a/csrc/models/qwen3_5/qwen3_5_attention.cpp
++++ b/csrc/models/qwen3_5/qwen3_5_attention.cpp
+@@ -102,7 +102,9 @@ Qwen35Attention::Qwen35Attention(infinilm::runtime::Runtime &runtime,
+     if (kv_scheme != infinilm::quantization::KVQuantAlgo::NONE && kv_scheme != infinilm::quantization::KVQuantAlgo::INT8) {
+         throw std::invalid_argument("unsupported kv_quant_scheme");
+     }
+-    auto quantization_method = model_config->get_quantization_method();
++    const std::string layer_prefix = "model.layers." + std::to_string(layer_idx) + ".self_attn.";
++    auto qkv_quant = model_config->get_quantization_for_module(layer_prefix + "q_proj");
++    auto o_quant = model_config->get_quantization_for_module(layer_prefix + "o_proj");
+     auto rope_scaling = infinilm::layers::rotary_embedding::make_scaling_config(model_config);
+     construction_owner_ = &runtime;
+     device_ = runtime.device();
+@@ -117,9 +119,9 @@ Qwen35Attention::Qwen35Attention(infinilm::runtime::Runtime &runtime,
+         auto register_fn = [this](const std::string &n, infinilm::weights::Weight p) { this->bind_weight(n, std::move(p)); };
+         qkv_proj_ = std::make_shared<Qwen35FusedQKVLinear>(runtime,
+                                                            hidden, dim, heads, kv, "q_proj", "k_proj", "v_proj", register_fn,
+-                                                           quantization_method, model_config->get_or<bool>("attention_bias", true), dtype, rank_info);
++                                                           qkv_quant, model_config->get_or<bool>("attention_bias", true), dtype, rank_info);
+         o_proj_ = std::make_shared<layers::linear::RowParallelLinear>(runtime,
+-                                                                      q, hidden, quantization_method, model_config->get_or<bool>("attention_output_bias", false),
++                                                                      q, hidden, o_quant, model_config->get_or<bool>("attention_output_bias", false),
+                                                                       dtype, rank_info.tp_rank, rank_info.tp_size, rank_info.comm);
+         this->bind_child("o_proj", o_proj_);
+         mrope_ = infinilm::layers::rotary_embedding::get_rope(runtime, model_config, dim, rotary,
+diff --git a/csrc/models/qwen3_next/qwen3_next_gated_deltanet.cpp b/csrc/models/qwen3_next/qwen3_next_gated_deltanet.cpp
+index 66cce3fe..aa379bcb 100644
+--- a/csrc/models/qwen3_next/qwen3_next_gated_deltanet.cpp
++++ b/csrc/models/qwen3_next/qwen3_next_gated_deltanet.cpp
+@@ -227,7 +227,12 @@ Qwen3NextGatedDeltaNet::Qwen3NextGatedDeltaNet(
+     local_key_dim_ = key_head_dim_ * local_num_key_heads_;
+     local_value_dim_ = value_head_dim_ * local_num_value_heads_;
+     const double rms_norm_eps = model_config->get<double>("rms_norm_eps");
+-    auto quantization_method = model_config->get_quantization_method();
++    const std::string layer_prefix = "model.layers." + std::to_string(layer_idx) + ".linear_attn.";
++    auto qkv_quant = model_config->get_quantization_for_module(layer_prefix + "in_proj_qkv");
++    auto z_quant = model_config->get_quantization_for_module(layer_prefix + "in_proj_z");
++    auto a_quant = model_config->get_quantization_for_module(layer_prefix + "in_proj_a");
++    auto b_quant = model_config->get_quantization_for_module(layer_prefix + "in_proj_b");
++    auto out_quant = model_config->get_quantization_for_module(layer_prefix + "out_proj");
+     try {
+         conv1d_ = std::make_shared<Qwen3NextCausalConv1D>(
+             runtime, model_config, layer_idx, rank_info, attention_backend, ep_config);
+@@ -236,15 +241,15 @@ Qwen3NextGatedDeltaNet::Qwen3NextGatedDeltaNet(
+         in_proj_qkv_ = std::make_shared<layers::linear::QKVParallelLinear>(
+             runtime, hidden_size, linear_key_head_dim, linear_key_head_dim, linear_value_head_dim,
+             linear_num_key_heads, linear_num_key_heads, linear_num_value_heads, false, false, false,
+-            "in_proj_q", "in_proj_k", "in_proj_v", register_fn, quantization_method, dtype, rank_info);
++            "in_proj_q", "in_proj_k", "in_proj_v", register_fn, qkv_quant, dtype, rank_info);
+         in_proj_z_ = std::make_shared<layers::linear::ColumnParallelLinear>(
+-            runtime, hidden_size, value_dim, false, dtype, tp_rank, tp_size);
++            runtime, hidden_size, value_dim, z_quant, false, dtype, tp_rank, tp_size);
+         this->bind_child("in_proj_z", in_proj_z_);
+         in_proj_a_ = std::make_shared<layers::linear::ColumnParallelLinear>(
+-            runtime, hidden_size, linear_num_value_heads, false, dtype, tp_rank, tp_size);
++            runtime, hidden_size, linear_num_value_heads, a_quant, false, dtype, tp_rank, tp_size);
+         this->bind_child("in_proj_a", in_proj_a_);
+         in_proj_b_ = std::make_shared<layers::linear::ColumnParallelLinear>(
+-            runtime, hidden_size, linear_num_value_heads, false, dtype, tp_rank, tp_size);
++            runtime, hidden_size, linear_num_value_heads, b_quant, false, dtype, tp_rank, tp_size);
+         this->bind_child("in_proj_b", in_proj_b_);
+         dt_bias_ = infinilm::weights::Weight(runtime, {linear_num_value_heads}, dtype, 0, tp_rank, tp_size);
+         this->bind_weight("dt_bias", dt_bias_);
+@@ -253,7 +258,7 @@ Qwen3NextGatedDeltaNet::Qwen3NextGatedDeltaNet(
+         norm_ = std::make_shared<infinilm::layers::RMSNorm>(runtime, linear_value_head_dim, rms_norm_eps, dtype);
+         this->bind_child("norm", norm_);
+         out_proj_ = std::make_shared<layers::linear::RowParallelLinear>(
+-            runtime, value_dim, hidden_size, quantization_method,
++            runtime, value_dim, hidden_size, out_quant,
+             false, dtype, rank_info.tp_rank, rank_info.tp_size, rank_info.comm);
+         this->bind_child("out_proj", out_proj_);
+     } catch (...) {
+diff --git a/python/infinilm/modeling_utils.py b/python/infinilm/modeling_utils.py
+index 114aae84..4bce1f5a 100644
+--- a/python/infinilm/modeling_utils.py
++++ b/python/infinilm/modeling_utils.py
+@@ -931,6 +931,29 @@ def _remap_qwen3_5(state_dict, config, *, defer_tie=False):
+                     0, start, max(stop - start, 0)
+                 ).contiguous()
+             to_drop.append(key)
++        elif key.endswith((
++            "linear_attn.in_proj_qkv.qweight",
++            "linear_attn.in_proj_qkv.qzeros",
++            "linear_attn.in_proj_qkv.scales",
++        )):
++            suffix = key.rsplit(".", 1)[1]
++            prefix = key[: -len(f"in_proj_qkv.{suffix}")]
++            if tensor.ndim < 2:
++                raise IndexError(
++                    f"too many indices for tensor of dimension {tensor.ndim}"
++                )
++            div = 8 if suffix in ("qweight", "qzeros") else 1
++            kdim = key_dim // div
++            for name, bounds in (
++                ("q", (None, kdim)),
++                ("k", (kdim, kdim * 2)),
++                ("v", (kdim * 2, None)),
++            ):
++                start, stop, _ = slice(*bounds).indices(tensor.shape[1])
++                to_add[prefix + f"in_proj_{name}.{suffix}"] = tensor.narrow(
++                    1, start, max(stop - start, 0)
++                ).contiguous()
++            to_drop.append(key)
+ 
+     state_dict = drop_keys(state_dict, to_drop)
+     state_dict.update(to_add)

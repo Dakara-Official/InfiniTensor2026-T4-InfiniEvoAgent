@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1.7
+# RSIBench-Infra OCI Image-Layer Packaging for Evolved Edge InfiniLM (InfiniEvoAgent v5.0)
+ARG BASE_IMAGE=ubuntu:24.04
+FROM ${BASE_IMAGE} AS edge-runtime
+
+ARG BACKEND=cpu
+ARG INFINILM_BASE_REV=3d46cab0e71b895d331c0edd5ba45df6f09d1b62
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    INFINIEVO_LOCAL_ONLY=1 \
+    EDGE_BACKEND=${BACKEND}
+
+LABEL org.opencontainers.image.title="InfiniEvoAgent v5.0 Evolved Edge InfiniLM" \
+      org.opencontainers.image.version="5.0.0" \
+      org.opencontainers.image.description="RSIBench-Infra reproducible OCI edge runtime layer" \
+      io.infinievo.baseline_commit="${INFINILM_BASE_REV}"
+
+WORKDIR /opt/infinievo
+COPY pyproject.toml requirements.txt LICENSE HONOR_CODE.md REFERENCE.md ./
+COPY infinievo/ ./infinievo/
+COPY skills/ ./skills/
+COPY edge/ ./edge/
+COPY artifacts/ ./artifacts/
+COPY scripts/ ./scripts/
+
+RUN chmod +x scripts/*.sh edge/*.sh \
+    && python3 -B -c "import infinievo, skills.infini_wiki.wiki_cli as w; ok, errs = w.InfiniWiki().validate(); assert ok, errs"
+
+ENTRYPOINT ["bash", "edge/deploy_and_verify.sh"]

@@ -1,0 +1,21 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.env text eol=lf
+*.patch text eol=lf
+*.toml text eol=lf
+*.txt text eol=lf
+HONOR_CODE.md -text
+records/trajectory.jsonl -text
+records/trajectory.sha256 -text
+records/v5_live_pro6000/events.jsonl -text
+records/v5_live_pro6000/events.sha256 -text
+records/v5_live_pro6000/docs/plan.json -text
+records/v5_live_pro6000/docs/plan.sha256 -text
+records/v5_live_pro6000/cumulative.patch -text
+artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch -text
