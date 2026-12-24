@@ -1,11 +1,11 @@
-"""Unit & integration test suite for InfiniEvoAgent v5.1 upgrades (tests 81-114).
+"""Unit & integration test suite for InfiniEvoAgent v5.1/v5.2 upgrades (tests 81-118).
 
 Covers:
   - RSIBench-Infra 3D Pareto Archive, Exact 3D Hypervolume & UCB1 Selector (tests 81-88, 109-110)
   - InfiniWiki L3 Empirical Card Distillation & Tamper Refusal (tests 89-94, 112)
   - Multi-Device Edge VRAM Budget Conformance Suite 24GB/16GB/12GB (tests 95-100, 111, 114)
   - Interactive Self-Contained Offline HTML Evolution Dashboard (tests 101-104, 113)
-  - Live 27B Multi-Layer Campaign Script & v5.1 Version Integrity (tests 105-108)
+  - Live 27B Multi-Layer Campaign Script, Version & Live v5.2 PRO 6000 Proof (tests 105-108, 115-118)
 """
 from __future__ import annotations
 
@@ -313,9 +313,9 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertNotIn("api.openai.com", txt)
         self.assertNotIn("api.anthropic.com", txt)
 
-    def test_108_package_version_is_5_1_0(self):
-        self.assertEqual(infinievo.__version__, "5.1.0")
-        self.assertIn('version = "5.1.0"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    def test_108_package_version_is_5_2_0(self):
+        self.assertEqual(infinievo.__version__, "5.2.0")
+        self.assertIn('version = "5.2.0"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
     def test_109_pareto_archive_compounding_rounds_cumulative_not_evicted(self):
         """Compounding promoted rounds store cumulative v0 gains so superior round 2 dominates round 1."""
@@ -485,6 +485,57 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertFalse(by_prof["zero_gpu"]["passed"])
         self.assertFalse(by_prof["nan_gpu"]["passed"])
         self.assertTrue(by_prof["ok_cpu"]["passed"])
+
+    def test_115_v52_live_pro6000_chain_and_pareto_archive_verified(self):
+        from infinievo.humanize.ledger import verify_hash_chain
+
+        rdir = ROOT / "records" / "v52_live_pro6000"
+        ok, n_ev, head = verify_hash_chain(rdir)
+        self.assertTrue(ok)
+        self.assertEqual(n_ev, 27)
+        self.assertTrue(head.startswith("5c770affcfd1"))
+        pa = ParetoArchive.load(rdir / "pareto_archive.json")
+        self.assertEqual([e.entry_id for e in pa.pareto_frontier()], ["round_01"])
+        self.assertAlmostEqual(pa.hypervolume_proxy(), 0.040416, places=6)
+        self.assertEqual(pa.select_next_layer_ucb(), "kernel")
+        ldd_txt = (rdir / "host_ldd.txt").read_text(encoding="utf-8").lower()
+        self.assertNotIn("libtorch", ldd_txt)
+        self.assertNotIn("libc10", ldd_txt)
+
+    def test_116_v52_live_distilled_l3_card_validates_with_base_wiki(self):
+        from skills.infini_wiki.wiki_cli import WikiCard, _parse_frontmatter
+
+        card_fp = ROOT / "records" / "v52_live_pro6000" / "distilled_wiki" / "emp_v52_live_pro6000.md"
+        txt = card_fp.read_text(encoding="utf-8")
+        meta, body = _parse_frontmatter(txt, card_fp)
+        wiki = InfiniWiki(ROOT / "skills" / "infini_wiki" / "cards")
+        wiki.cards[meta["id"]] = WikiCard(
+            id=str(meta["id"]), title=str(meta["title"]), category=str(meta["category"]),
+            confidence=str(meta["confidence"]), hardware=tuple(meta["hardware"]),
+            metrics=tuple(meta["metrics"]), related_cards=tuple(meta["related_cards"]),
+            source=str(meta["source"]), body=body, path=card_fp,
+        )
+        ok, errs = wiki.validate()
+        self.assertTrue(ok, errs)
+        self.assertEqual(meta["confidence"], "L3")
+
+    def test_117_v52_live_conformance_oci_and_dashboard_verified(self):
+        rdir = ROOT / "records" / "v52_live_pro6000"
+        conf = json.loads((rdir / "conformance" / "conformance_report.json").read_text(encoding="utf-8"))
+        self.assertEqual(conf["total_checks"], 12)
+        oci = json.loads((rdir / "oci_layer_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(oci["layers"][0]["size"], 40960)
+        self.assertTrue(str(oci["layers"][0]["digest"]).startswith("sha256:ec74785b"))
+        dash = (rdir / "dashboard.html").read_text(encoding="utf-8")
+        self.assertIn("G = 1.0791", dash)
+        self.assertIn("24/24 Gates", dash)
+        self.assertIn("<svg viewBox=", dash)
+        self.assertNotIn("<script src=", dash.lower())
+
+    def test_118_multilayer_script_uses_canonical_infinilm_server_flags(self):
+        txt = (ROOT / "scripts" / "run_v51_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        for flag in ("--model ", "--device nvidia", "--attn flash-attn", "--awq", "CUDA_VISIBLE_DEVICES="):
+            self.assertIn(flag, txt)
 
 
 if __name__ == "__main__":

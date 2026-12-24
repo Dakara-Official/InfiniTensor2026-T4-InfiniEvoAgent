@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command offline verification for InfiniEvoAgent v5.1 repository.
+"""One-command offline verification for InfiniEvoAgent v5.2 repository.
 
 Checks:
   1. SHA256SUMS.txt 100% file integrity (UTF-8 no-BOM LF, zero missing/untracked)
@@ -7,7 +7,7 @@ Checks:
   3. Signed HONOR_CODE.md integrity (verbatim official Sections 1-4 + team signature)
   4. Python AST syntax check across all .py files
   5. InfiniWiki YAML schema & zero dead cross-card links
-  6. Full v5.1 Humanize x KDA x RSIBench-Infra test suite under -W error::ResourceWarning
+  6. Full v5.2 Humanize x KDA x RSIBench-Infra test suite under -W error::ResourceWarning
   7. Cryptographic SHA-256 hash chain verification on records/ (and v5 live ledger if present)
   8. Relative markdown link integrity & public-repo secret/local-path safety
 """
@@ -107,14 +107,14 @@ def main() -> int:
         if not wj.get("ok") or wj.get("cards", 0) < 8:
             errors.append(f"Unexpected InfiniWiki validate output: {wj}")
 
-    # 6. Full v5.1 unit & integration tests under -B -W error::ResourceWarning
+    # 6. Full v5.2 unit & integration tests under -B -W error::ResourceWarning
     u = subprocess.run(
         [sys.executable, "-B", "-W", "error::ResourceWarning", "-m", "unittest", "discover", "-s", "tests", "-v"],
         cwd=str(ROOT), env=env, capture_output=True, text=True,
     )
     m_tests = re.search(r"Ran (\d+) tests", u.stderr)
     n_tests = int(m_tests.group(1)) if m_tests else 0
-    if u.returncode != 0 or n_tests < 105 or "\nOK" not in u.stderr:
+    if u.returncode != 0 or n_tests < 115 or "\nOK" not in u.stderr:
         errors.append(f"Unit tests failed (rc={u.returncode}, ran={n_tests}): {u.stderr[-500:]}")
 
     # 7. Live cryptographic SHA-256 chain check on records/ (+ v5 live run if present)
@@ -129,23 +129,24 @@ def main() -> int:
         if not cj.get("ok") or cj.get("events") != 597:
             errors.append(f"Unexpected verify-chain records/ output: {cj}")
 
-    v5_live_dir = ROOT / "records" / "v5_live_pro6000"
     v5_events_note = ""
-    if not (v5_live_dir / "events.jsonl").is_file():
-        errors.append("Missing required live v5.0 RLCR ledger: records/v5_live_pro6000/events.jsonl")
-    else:
-        c5 = subprocess.run(
-            [sys.executable, "-B", "-m", "infinievo", "verify-chain", "--run-dir", str(v5_live_dir)],
-            cwd=str(ROOT), env=env, capture_output=True, text=True,
-        )
-        if c5.returncode != 0:
-            errors.append(f"verify-chain records/v5_live_pro6000 failed: {c5.stderr or c5.stdout}")
+    for rel_dir, expected_n in (("records/v5_live_pro6000", 42), ("records/v52_live_pro6000", 27)):
+        live_dir = ROOT / rel_dir
+        if not (live_dir / "events.jsonl").is_file():
+            errors.append(f"Missing required live RLCR ledger: {rel_dir}/events.jsonl")
         else:
-            c5j = json.loads(c5.stdout)
-            if not c5j.get("ok") or c5j.get("events") != 42:
-                errors.append(f"Unexpected verify-chain v5_live_pro6000 output: {c5j}")
+            cx = subprocess.run(
+                [sys.executable, "-B", "-m", "infinievo", "verify-chain", "--run-dir", str(live_dir)],
+                cwd=str(ROOT), env=env, capture_output=True, text=True,
+            )
+            if cx.returncode != 0:
+                errors.append(f"verify-chain {rel_dir} failed: {cx.stderr or cx.stdout}")
             else:
-                v5_events_note = f" + v5_live_pro6000 {c5j['events']} events ok=true"
+                cxj = json.loads(cx.stdout)
+                if not cxj.get("ok") or cxj.get("events") != expected_n:
+                    errors.append(f"Unexpected verify-chain {rel_dir} output: {cxj}")
+                else:
+                    v5_events_note += f" + {live_dir.name} {cxj['events']} events ok=true"
 
     # 8. Markdown relative links & basic public-repo safety check
     secret_re = re.compile(r"(?:BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20}|sk-[A-Za-z0-9]{20}|[A-Za-z]:\\Users\\)")

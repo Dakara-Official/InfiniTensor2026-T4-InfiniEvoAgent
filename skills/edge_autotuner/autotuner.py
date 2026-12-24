@@ -74,7 +74,7 @@ def synthesize_edge_profiles(
         plans[label] = rec
         env_path = dst / f"edge_{label}.env"
         env_txt = (
-            f"# Synthesized by InfiniEvoAgent v5.1 Stage-3 Edge Autotuner ({label})\n"
+            f"# Synthesized by InfiniEvoAgent v5.2 Stage-3 Edge Autotuner ({label})\n"
             f"EDGE_DEVICE={rec['device']}\n"
             f"EDGE_DTYPE={rec['dtype']}\n"
             f"EDGE_CACHE_TYPE={rec['cache_type']}\n"

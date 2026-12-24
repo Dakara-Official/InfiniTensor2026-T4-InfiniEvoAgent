@@ -17,7 +17,7 @@
 4. **Team Modifications & Independent Contributions**:
    - Target evolution clone: modified **exclusively** by autonomous local `InfiniEvoAgent` runs (verified cumulative diffs archived at [`records/v5_live_pro6000/cumulative.patch`](records/v5_live_pro6000/cumulative.patch) and [`artifacts/final_cumulative.patch`](artifacts/final_cumulative.patch));
    - Host-server / Finals-readiness AWQ loader compatibility: to serve local zero-Torch `QuantTrio/Qwen3.5-27B-AWQ` as our 27B local Host Brain on NVIDIA Blackwell, our team developed a 7-file (`+81/-15`) `modules_to_not_convert` + `_remap_qwen3_5` host-engine patch transparently archived at [`artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch`](artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch) (strictly isolated to the host server environment and never injected into `target_infinilm`);
-   - Outer `InfiniEvoAgent v5.1` control plane (`infinievo/`), modular skills (`skills/`), OCI edge suite (`docker/`, `edge/`), scripts (`scripts/`), and `114`-test verification suite (`tests/`) were independently developed by our team.
+   - Outer `InfiniEvoAgent v5.2` control plane (`infinievo/`), modular skills (`skills/`), OCI edge suite (`docker/`, `edge/`), scripts (`scripts/`), and `118`-test verification suite (`tests/`) were independently developed by our team.
 5. **License**: MIT (per `InfiniLM@3d46cab0` `pyproject.toml`)
 6. **Additional Notes**: Every evaluation/edge subprocess enforces `os.path.realpath(infinilm.__file__)` and `_infinilm.__file__` import isolation.
 
@@ -122,7 +122,7 @@
 3. **Specific Content Referenced**:
    - Assisted with outer framework engineering (`infinievo/`, `skills/`, `docker/`, `scripts/`, `tests/`, `docs/`) and host-server AWQ `modules_to_not_convert` loader support;
    - **Strict Isolation Boundary**: Completely disabled and unreachable during evolution runtime (`infinievo/backend.py` + `infinievo/_guard/sitecustomize.py` enforce loopback-only `127.0.0.1`); **never** authored, injected, or hinted any optimization patch inside `target_infinilm`.
-4. **Team Modifications & Independent Contributions**: All outer code and scripts were reviewed, tested via `scripts/verify_repo.py` (`114/114` tests, `12/12` `bash -n`, `0` dead Wiki links), and validated live on MetaX C550, NVIDIA RTX PRO 6000, ARM64, and x86_64 hardware.
+4. **Team Modifications & Independent Contributions**: All outer code and scripts were reviewed, tested via `scripts/verify_repo.py` (`118/118` tests, `12/12` `bash -n`, `0` dead Wiki links), and validated live on MetaX C550, NVIDIA RTX PRO 6000, ARM64, and x86_64 hardware.
 5. **License**: N/A (development-time tool)
 6. **Additional Notes**: See [`docs/REPORT.md`](docs/REPORT.md) and `tests/test_v5_humanize_kda_rsibench.py::TestRSIBenchAndAntiCheat`.
 
@@ -132,8 +132,8 @@
 
 | Check Item | Verification Scope | Status | Reviewer | Date |
 | :--- | :--- | :---: | :---: | :---: |
-| 1. v5.1 Pure Source & 114 Tests | Run `python3 -B scripts/verify_repo.py` (`114/114` tests PASS, `24/24` gates verified, `0` duplicates, `SHA256SUMS.txt` `100%`) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |
-| 2. Live 27B PRO 6000 RLCR Proof | Verify [`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl) (`42` events `ok=true`), frozen `plan.json` (`9c3ab999...`), `24/24` gates PASS, and `cumulative.patch` | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |
+| 1. v5.2 Pure Source & 118 Tests | Run `python3 -B scripts/verify_repo.py` (`118/118` tests PASS, `24/24` gates verified, `0` duplicates, `SHA256SUMS.txt` `100%`) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-24 |
+| 2. Live 27B PRO 6000 RLCR Proofs | Verify [`records/v52_live_pro6000/events.jsonl`](records/v52_live_pro6000/events.jsonl) (`27` events `ok=true`, live Pareto/L3/dashboard) & [`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl) (`42` events `ok=true`, frozen `plan.json` `9c3ab999...`, `24/24` gates PASS) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-24 |
 | 3. KDA Skills & Wiki Integrity | Run `bash scripts/install_skills.sh` (`8/8` `L1`/`L2` cards, `0` dead links, zero canned diffs) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |
 | 4. Dual-Vendor A/B & 4-Platform Edge | Verify `ab_metax_c550.json` (`G=1.0999`), `ab_nvidia_pro6000.json` (`G=1.0976`), `edge_verification_summary.json`, and `w4_qwen35_readiness.json` | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |
 | 5. Honor Code Execution | Confirm [`HONOR_CODE.md`](HONOR_CODE.md) verbatim preamble + team signature | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |

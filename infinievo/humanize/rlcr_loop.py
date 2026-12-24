@@ -128,7 +128,7 @@ class RLCRRunSummary:
 
 
 BUILDER_SYSTEM_PROMPT = (
-    "You are the Builder agent inside InfiniEvoAgent v5.1 (Humanize Judgement Engineering). "
+    "You are the Builder agent inside InfiniEvoAgent v5.2 (Humanize Judgement Engineering). "
     "You optimize an edge inference engine strictly inside the frozen PlanContract allowed scope. "
     "You MUST ground every proposal in observed profiler telemetry and target source files. "
     "Never modify tests, verification harnesses, or honor-code compliance files. "
@@ -136,7 +136,7 @@ BUILDER_SYSTEM_PROMPT = (
 )
 
 REVIEWER_SYSTEM_PROMPT = (
-    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.1. "
+    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.2. "
     "You run in a completely isolated context window and NEVER trust Builder narratives. "
     "Evaluate ONLY the unified git diff, the 24 deterministic mechanical gate results, "
     "the quality parity oracle, and measured profiler deltas. "

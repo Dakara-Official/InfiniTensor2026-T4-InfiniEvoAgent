@@ -68,22 +68,28 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "[v51-campaign] Launching local 27B InfiniLM OpenAI server on 127.0.0.1:${PORT}..."
+HOST_EXTRA_ARGS=()
+case "${HOST_MODEL_PATH,,}" in
+  *awq*) HOST_EXTRA_ARGS+=(--awq) ;;
+  *gptq*) HOST_EXTRA_ARGS+=(--gptq) ;;
+esac
 (
   export CUDA_VISIBLE_DEVICES="$GPU_ID"
   export INFINI_ROOT="$DEPS_PREFIX"
   export PYTHONPATH="$HOST_INFINILM_DIR/python"
   export LD_LIBRARY_PATH="$HOST_INFINILM_DIR/python/infinilm/_lib:$DEPS_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   exec "$PY" -B -m infinilm.server.inference_server \
-    --model-path "$HOST_MODEL_PATH" \
-    --device cuda \
+    --model "$HOST_MODEL_PATH" \
+    --device nvidia \
     --dtype float16 \
-    --attn-backend flash-attn \
+    --attn flash-attn \
     --enable-paged-attn \
     --num-blocks "$HOST_NUM_BLOCKS" \
     --block-size "$HOST_BLOCK_SIZE" \
     --max-cache-len "$HOST_MAX_CACHE_LEN" \
     --max-batch-size 1 \
     --disable-prefix-caching \
+    "${HOST_EXTRA_ARGS[@]}" \
     --host 127.0.0.1 \
     --port "$PORT"
 ) > "$OUTPUT_DIR/host_server.log" 2>&1 &

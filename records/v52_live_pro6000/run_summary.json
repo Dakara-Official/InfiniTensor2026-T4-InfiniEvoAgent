@@ -1,0 +1,82 @@
+{
+  "run_id": "v52_live_pro6000",
+  "contract_sha256": "b5e5b63f49c98156408fd771572e42bd881b9031a6608dddbc0d32e997600af9",
+  "rounds_executed": 6,
+  "accepted_commits": [
+    "a94565e688dbcfcb3732156716098688fe34dbb1"
+  ],
+  "final_state": "PROMOTED",
+  "cumulative_patch_path": "/content/contest/t4/v52_live_pro6000/cumulative.patch",
+  "ledger_head": "5c770affcfd1d01bf36dba5bd538f8adf4f17b2fea219e92c94e910d7cd9ae21",
+  "ledger_events": 27,
+  "series_metrics": [
+    {
+      "version": "v0_baseline",
+      "round": 0,
+      "metrics": {
+        "load_s": 2.488,
+        "ttft_short_ms": 13.04,
+        "ttft_long_ms": 12.86,
+        "tpot_short_ms": 12.87,
+        "tpot_long_ms": 12.86,
+        "prefill_long_tok_s": 304.56,
+        "decode_short_tok_s": 77.7,
+        "decode_long_tok_s": 77.75,
+        "seq4_tok_s": 304.56,
+        "peak_vram_mib": 34660.0,
+        "peak_rss_mib": 4449.8,
+        "steady_rss_mib": 1147.3,
+        "anon_dirty_mib": 801.0,
+        "device": "cuda",
+        "bottleneck": "vram"
+      },
+      "gains": {
+        "L": 1.0,
+        "T": 1.0,
+        "M": 1.0,
+        "G": 1.0
+      }
+    },
+    {
+      "version": "v1_round01",
+      "round": 1,
+      "commit": "a94565e688dbcfcb3732156716098688fe34dbb1",
+      "metrics": {
+        "load_s": 2.76,
+        "ttft_short_ms": 12.89,
+        "ttft_long_ms": 12.78,
+        "tpot_short_ms": 12.74,
+        "tpot_long_ms": 12.74,
+        "prefill_long_tok_s": 309.36,
+        "decode_short_tok_s": 78.46,
+        "decode_long_tok_s": 78.51,
+        "seq4_tok_s": 309.36,
+        "peak_vram_mib": 20836.0,
+        "peak_rss_mib": 4449.4,
+        "steady_rss_mib": 1151.7,
+        "anon_dirty_mib": 805.4
+      },
+      "gains": {
+        "L": 0.9868,
+        "L_runtime": 1.0094,
+        "T": 1.0134,
+        "M": 1.2564,
+        "G": 1.0791,
+        "per_metric": {
+          "load": 0.9014,
+          "ttft": 1.0089,
+          "tpot": 1.0098,
+          "prefill": 1.0158,
+          "decode": 1.0098,
+          "seq4": 1.0158,
+          "vram": 1.6635,
+          "peak_rss": 1.0001,
+          "steady_rss": 0.9962,
+          "private_dirty": 0.9945
+        }
+      }
+    }
+  ],
+  "total_tokens": 174555,
+  "total_llm_s": 600.245
+}

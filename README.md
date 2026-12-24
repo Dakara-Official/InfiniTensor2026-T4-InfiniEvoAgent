@@ -1,11 +1,11 @@
-# InfiniEvoAgent v5.1 — Autonomous Edge Inference Engine Evolution (`Humanize × KDA × RSIBench-Infra`)
+# InfiniEvoAgent v5.2 — Autonomous Edge Inference Engine Evolution (`Humanize × KDA × RSIBench-Infra`)
 
 > **2026 Autumn InfiniTensor Competition · Track 4 (Agent Track) · Problem #2: Edge Inference Engine Self-Evolving Agent**
 >
 > - **Team (`小组名称`)**: `河豚姥爷`
 > - **Members (`参赛队员`)**: `费肖禹、李昆洋、张宏宇`
 > - **GitHub**: [`Dakara-Official`](https://github.com/Dakara-Official) · [`InfiniTensor2026-T4-InfiniEvoAgent`](https://github.com/Dakara-Official/InfiniTensor2026-T4-InfiniEvoAgent)
-> - **Rule-1 Genuine Autonomy**: 100% of Builder and Reviewer LLM calls route **exclusively** to local self-hosted `InfiniLM` (`127.0.0.1`), enforced by loopback-only HTTP validation, proxy/redirect stripping, a Python socket guard (`infinievo/_guard/sitecustomize.py`), and cryptographic SHA-256 hash-chained ledgers (`42`-event live 27B PRO 6000 RLCR + `597`-event MetaX C550 campaign).
+> - **Rule-1 Genuine Autonomy**: 100% of Builder and Reviewer LLM calls route **exclusively** to local self-hosted `InfiniLM` (`127.0.0.1`), enforced by loopback-only HTTP validation, proxy/redirect stripping, a Python socket guard (`infinievo/_guard/sitecustomize.py`), and three cryptographic SHA-256 hash-chained ledgers (`27`-event live `v5.2` multi-layer PRO 6000 RLCR + `42`-event live `v5.0` compounding PRO 6000 RLCR + `597`-event MetaX C550 campaign).
 
 ---
 
@@ -21,7 +21,8 @@
 | **`v2_round03` (`dc66d2e9`)** | `builder_ambiguous_edit_redirect` → `replace_all=True`: `128 → 64` | **`24/24 PASS`** | **`COMPLETE`** | **`18,532.0 MiB` (`-46.53%`)** | **`2.296`** | **`78.70`** | **`309.20`** | **`1.1063`** |
 | `round_04` (Rolled Back) | `num_blocks: 64 → 32` (`17,380 MiB`, diminishing return) | `23/24` (`G-PERF-05`) | **`REVISE`** | *(Atomic Rollback)* | — | — | — | `1.0087` |
 
-- **Cryptographic Proof**: `42`-event unbroken SHA-256 `EventLedger` ([`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl), `231,536` local 27B tokens, `408.55 s` local compute, `head=4a5a2403...`), frozen `PlanContract` (`9c3ab999...`), `6/6` bit-exact BS=1 + Batch-4 parity, Stage-3 `edge_autotuned` unlocking **`cuda_24gb fits_budget=true`** (`18,532 ≤ 24,576 MiB`), and reproducible RSIBench-Infra OCI layer ([`records/v5_live_pro6000/oci_layer_manifest.json`](records/v5_live_pro6000/oci_layer_manifest.json)).
+- **Cryptographic Proof (`v5.0` Compounding Run)**: `42`-event unbroken SHA-256 `EventLedger` ([`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl), `231,536` local 27B tokens, `408.55 s` local compute, `head=4a5a2403...`), frozen `PlanContract` (`9c3ab999...`), `6/6` bit-exact BS=1 + Batch-4 parity, Stage-3 `edge_autotuned` unlocking **`cuda_24gb fits_budget=true`** (`18,532 ≤ 24,576 MiB`), and reproducible RSIBench-Infra OCI layer ([`records/v5_live_pro6000/oci_layer_manifest.json`](records/v5_live_pro6000/oci_layer_manifest.json)).
+- **Live `v5.2` Multi-Layer + Pareto Archive + L3 Distillation Proof ([`records/v52_live_pro6000/`](records/v52_live_pro6000/compare_series.md))**: Re-executed `scripts/run_v51_multilayer_pro6000.sh` end-to-end on fresh zero-Torch `InfiniLM@3d46cab0` (`host_ldd.txt` `0 libtorch`) driven 100% locally by `QuantTrio/Qwen3.5-27B-AWQ` (`127.0.0.1:8120`, `27`-event SHA-256 ledger `head=5c770aff...`, `174,555` local tokens, `600.25 s`). Round 1 autonomously promoted `num_blocks: 512 → 128` across 3 files (`a94565e6`, `24/24` gates PASS, Isolated 27B Reviewer `COMPLETE`, VRAM **`34,660 → 20,836 MiB [-39.88%]`**, Decode **`77.70 → 78.46 tok/s`**, Batch-4 **`304.56 → 309.36 tok/s [+1.58%]`**, `G = 1.0791`, `6/6` bit-exact), populated live [`pareto_archive.json`](records/v52_live_pro6000/pareto_archive.json) (exact 3D `HV = 0.040416`, UCB1 steered Rounds 2–6 to `kernel`; Rounds 2–6 multi-line C++ replies hit output truncation and were safely caught with `0` mutations), and generated live distilled `InfiniWiki L3` card ([`emp_v52_live_pro6000.md`](records/v52_live_pro6000/distilled_wiki/emp_v52_live_pro6000.md), `0` dead links), live `24GB/16GB/12GB` conformance ([`conformance_report.md`](records/v52_live_pro6000/conformance/conformance_report.md)), deterministic OCI manifest (`sha256:ec74785b...`, `40,960 B`), and offline HTML dashboard ([`dashboard.html`](records/v52_live_pro6000/dashboard.html), `14,173 B`).
 
 ---
 
@@ -77,18 +78,19 @@ python3 -B scripts/verify_repo.py
 Or run individual checks directly:
 
 ```bash
-# 1. Run all 114 unit & integration tests (all 24 gates, RLCR loop, 3D Pareto UCB1 archive, L3 Wiki distillation, 24GB/16GB/12GB conformance, offline HTML dashboard, socket guard, path traversal, live PRO 6000 ledger)
+# 1. Run all 118 unit & integration tests (all 24 gates, RLCR loop, 3D Pareto UCB1 archive, L3 Wiki distillation, 24GB/16GB/12GB conformance, offline HTML dashboard, socket guard, path traversal, live v5.0 & v5.2 PRO 6000 ledgers)
 PYTHONPATH=. python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 
 # 2. Validate KDA skills (InfiniWiki schema & 0 dead links) and distill L3 empirical card
 bash scripts/install_skills.sh
-PYTHONPATH=. python3 -B -m infinievo wiki distill --run-dir records/v5_live_pro6000 --out-dir /tmp/distilled_wiki
+PYTHONPATH=. python3 -B -m infinievo wiki distill --run-dir records/v52_live_pro6000 --out-dir /tmp/distilled_wiki
 
 # 3. Run Edge VRAM Budget Conformance Suite (24GB / 16GB / 12GB) & render self-contained offline HTML dashboard
 PYTHONPATH=. python3 -B -m infinievo autotune conformance --repo-root . --out-dir /tmp/edge_conformance
 python3 -B scripts/render_dashboard.py --out /tmp/infinievo_dashboard.html
 
-# 4. Verify BOTH cryptographic SHA-256 hash chains (42-event live 27B PRO 6000 + 597-event MetaX C550)
+# 4. Verify ALL THREE cryptographic SHA-256 hash chains (27-event live v5.2 + 42-event live v5.0 PRO 6000 + 597-event MetaX C550)
+PYTHONPATH=. python3 -B -m infinievo verify-chain --run-dir records/v52_live_pro6000
 PYTHONPATH=. python3 -B -m infinievo verify-chain --run-dir records/v5_live_pro6000
 PYTHONPATH=. python3 -B -m infinievo verify-chain --run-dir records
 ```
@@ -99,13 +101,13 @@ PYTHONPATH=. python3 -B -m infinievo verify-chain --run-dir records
 
 | Directory / File | Contents |
 | :--- | :--- |
-| [`infinievo/`](infinievo/) | v5.1 pure-Python core (`humanize/`: contract, preflight, 24 gates, RLCR loop, SHA-256 ledger; `rsibench/`: 3-layer action space, 3D Pareto UCB1 archive, clean-room evaluator; loopback `backend.py`, `edit.py`, `cli.py`, `_guard/sitecustomize.py`, `evo_cpp_prof.cpp`) |
+| [`infinievo/`](infinievo/) | v5.2 pure-Python core (`humanize/`: contract, preflight, 24 gates, RLCR loop, SHA-256 ledger; `rsibench/`: 3-layer action space, 3D Pareto UCB1 archive, clean-room evaluator; loopback `backend.py`, `edit.py`, `cli.py`, `_guard/sitecustomize.py`, `evo_cpp_prof.cpp`) |
 | [`skills/`](skills/) | KDA modular skills: [`infini_wiki/`](skills/infini_wiki/SKILL.md) (8 `L1`/`L2` cards + `L3` empirical distillation, 0 dead links), [`profiler_report/`](skills/profiler_report/SKILL.md) (4 chip adapters + `Profiler ↔ Wiki` + `compare-series`), [`edge_autotuner/`](skills/edge_autotuner/SKILL.md) (`24GB/16GB/12GB` conformance + profile synthesizer) |
 | [`docker/`](docker/) | RSIBench-Infra OCI edge packaging (`Dockerfile.edge`, `build_oci_layer.sh`) |
 | [`edge/`](edge/) | [`edge/README.md`](edge/README.md), hardware detector, cross-backend builder, deploy/verify harness, 5 profiles, `ops_nvidia_w4.json`, 4-platform verification summary |
 | [`scripts/`](scripts/) | `verify_repo.py`, `render_dashboard.py` (offline HTML dashboard), `run_v51_multilayer_pro6000.sh` (live 27B multi-layer campaign), `install.sh`, `install_skills.sh`, `run_rlcr_v5.sh`, `reproduce_cleanroom_ab_and_edge.sh` |
 | [`artifacts/`](artifacts/) | [`final_cumulative.patch`](artifacts/final_cumulative.patch), 3 step patches, commit/tree SHAs, clean-room apply logs, `deps_provenance/` (incl. host `qwen35_awq_modules_to_not_convert.patch`) |
-| [`records/`](records/) | Live 27B PRO 6000 RLCR run ([`v5_live_pro6000/`](records/v5_live_pro6000/compare_series.md)), 597-event `trajectory.jsonl` + `.sha256`, `all_22_chains_summary.json`, dual-vendor `ab_metax_c550.json` & `ab_nvidia_pro6000.json`, `w4_qwen35_readiness.json` |
-| [`tests/`](tests/) | [`test_v5_humanize_kda_rsibench.py`](tests/test_v5_humanize_kda_rsibench.py) + [`test_v51_pareto_l3_conformance_dashboard.py`](tests/test_v51_pareto_l3_conformance_dashboard.py) (`114` tests under `-W error::ResourceWarning`) |
+| [`records/`](records/) | Live `v5.2` PRO 6000 multi-layer + Pareto + L3 + dashboard run ([`v52_live_pro6000/`](records/v52_live_pro6000/compare_series.md)), Live `v5.0` PRO 6000 compounding RLCR run ([`v5_live_pro6000/`](records/v5_live_pro6000/compare_series.md)), 597-event `trajectory.jsonl` + `.sha256`, `all_22_chains_summary.json`, dual-vendor `ab_metax_c550.json` & `ab_nvidia_pro6000.json`, `w4_qwen35_readiness.json` |
+| [`tests/`](tests/) | [`test_v5_humanize_kda_rsibench.py`](tests/test_v5_humanize_kda_rsibench.py) + [`test_v51_pareto_l3_conformance_dashboard.py`](tests/test_v51_pareto_l3_conformance_dashboard.py) (`118` tests under `-W error::ResourceWarning`) |
 | [`docs/REPORT.md`](docs/REPORT.md) | Full technical, architectural, live 27B RLCR, and cross-platform verification report |
 | Root Compliance | [`HONOR_CODE.md`](HONOR_CODE.md) (signed verbatim), [`REFERENCE.md`](REFERENCE.md) (complete 6-field attribution), [`PR_DESCRIPTION.md`](PR_DESCRIPTION.md), [`SHA256SUMS.txt`](SHA256SUMS.txt), [`LICENSE`](LICENSE) |

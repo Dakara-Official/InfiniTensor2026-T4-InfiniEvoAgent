@@ -1,0 +1,89 @@
+{
+  "schema_version": "5.1",
+  "allowed_layers": [
+    "engine",
+    "kernel",
+    "build_runtime"
+  ],
+  "total_entries": 2,
+  "promoted_count": 2,
+  "frontier_ids": [
+    "round_01"
+  ],
+  "hypervolume_proxy": 0.040416,
+  "layer_visits": {
+    "engine": 1,
+    "kernel": 0,
+    "build_runtime": 0
+  },
+  "layer_rewards": {
+    "engine": 0.0791,
+    "kernel": 0.0,
+    "build_runtime": 0.0
+  },
+  "next_ucb": {
+    "recommended_parent_id": "round_01",
+    "recommended_parent_commit": "a94565e688dbcfcb3732156716098688fe34dbb1",
+    "recommended_layer": "kernel",
+    "frontier_size": 1,
+    "hypervolume_proxy": 0.040416
+  },
+  "frontier": [
+    {
+      "entry_id": "round_01",
+      "parent_id": "v0_baseline",
+      "round_idx": 1,
+      "commit_sha": "a94565e688dbcfcb3732156716098688fe34dbb1",
+      "layer": "engine",
+      "speedup": 1.0134,
+      "vram_mib": 20836.0,
+      "vram_efficiency": 1.2564,
+      "accuracy_score": 1.0,
+      "composite_g": 1.0791,
+      "gates_passed": 24,
+      "gates_total": 24,
+      "promoted": true,
+      "visits": 1,
+      "reward_sum": 0.0,
+      "notes": "Reduce PagedKVCache over-reservation by lowering default num_blocks in LLM and Scheduler constructors from 512 to 128, cutting peak VRAM by >5% without throughp"
+    }
+  ],
+  "entries": [
+    {
+      "entry_id": "v0_baseline",
+      "parent_id": null,
+      "round_idx": 0,
+      "commit_sha": "3d46cab0e71b895d331c0edd5ba45df6f09d1b62",
+      "layer": "engine",
+      "speedup": 1.0,
+      "vram_mib": 34660.0,
+      "vram_efficiency": 1.0,
+      "accuracy_score": 1.0,
+      "composite_g": 1.0,
+      "gates_passed": 24,
+      "gates_total": 24,
+      "promoted": true,
+      "visits": 2,
+      "reward_sum": 0.07909999999999995,
+      "notes": "Pinned upstream baseline"
+    },
+    {
+      "entry_id": "round_01",
+      "parent_id": "v0_baseline",
+      "round_idx": 1,
+      "commit_sha": "a94565e688dbcfcb3732156716098688fe34dbb1",
+      "layer": "engine",
+      "speedup": 1.0134,
+      "vram_mib": 20836.0,
+      "vram_efficiency": 1.2564,
+      "accuracy_score": 1.0,
+      "composite_g": 1.0791,
+      "gates_passed": 24,
+      "gates_total": 24,
+      "promoted": true,
+      "visits": 1,
+      "reward_sum": 0.0,
+      "notes": "Reduce PagedKVCache over-reservation by lowering default num_blocks in LLM and Scheduler constructors from 512 to 128, cutting peak VRAM by >5% without throughp"
+    }
+  ]
+}
