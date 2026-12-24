@@ -37,6 +37,7 @@ from typing import Any, Callable
 
 from ..backend import LocalInfiniLMBackend
 from ..edit import EditHunk, apply_edit_hunks, git_changed_files, git_diff_text, git_reset_hard_clean
+from ..rsibench.pareto_archive import ArchiveEntry, ParetoArchive
 from .contract import PlanContract, freeze_contract
 from .gates import GateContext, GateReport, evaluate_all_24_gates
 from .ledger import EventLedger
@@ -127,7 +128,7 @@ class RLCRRunSummary:
 
 
 BUILDER_SYSTEM_PROMPT = (
-    "You are the Builder agent inside InfiniEvoAgent v5.0 (Humanize Judgement Engineering). "
+    "You are the Builder agent inside InfiniEvoAgent v5.1 (Humanize Judgement Engineering). "
     "You optimize an edge inference engine strictly inside the frozen PlanContract allowed scope. "
     "You MUST ground every proposal in observed profiler telemetry and target source files. "
     "Never modify tests, verification harnesses, or honor-code compliance files. "
@@ -135,7 +136,7 @@ BUILDER_SYSTEM_PROMPT = (
 )
 
 REVIEWER_SYSTEM_PROMPT = (
-    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.0. "
+    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.1. "
     "You run in a completely isolated context window and NEVER trust Builder narratives. "
     "Evaluate ONLY the unified git diff, the 24 deterministic mechanical gate results, "
     "the quality parity oracle, and measured profiler deltas. "
@@ -445,9 +446,30 @@ class RLCREngine:
             wiki_cards=[c.get("id", "") for c in wiki_cards],
         )
 
+        v0_baseline = dict(baseline_profile)
+        parent_cum_gains: dict[str, float] = {"L": 1.0, "T": 1.0, "M": 1.0, "G": 1.0}
         series_metrics: list[dict[str, Any]] = [
-            {"version": "v0_baseline", "round": 0, "metrics": dict(baseline_profile), "gains": {"L": 1.0, "T": 1.0, "M": 1.0, "G": 1.0}}
+            {"version": "v0_baseline", "round": 0, "metrics": dict(v0_baseline), "gains": {"L": 1.0, "T": 1.0, "M": 1.0, "G": 1.0}}
         ]
+        archive = ParetoArchive(allowed_layers=contract.allowed_layers)
+        archive.add(
+            ArchiveEntry(
+                entry_id="v0_baseline",
+                parent_id=None,
+                round_idx=0,
+                commit_sha=contract.baseline_commit,
+                layer=contract.allowed_layers[0],
+                speedup=1.0,
+                vram_mib=float(baseline_profile.get("peak_vram_mib") or 0.0),
+                vram_efficiency=1.0,
+                accuracy_score=1.0,
+                composite_g=1.0,
+                gates_passed=24,
+                promoted=True,
+                notes="Pinned upstream baseline",
+            )
+        )
+        current_parent_id = "v0_baseline"
         accepted_commits: list[str] = []
         attempt_history: list[dict[str, Any]] = []
         rejected_edit_sigs: set[str] = set()
@@ -493,6 +515,7 @@ class RLCREngine:
                             "contract_sha256": contract_sha,
                             "baseline_profile": baseline_profile,
                             "wiki_cards": wiki_cards[:4],
+                            "pareto_ucb_guidance": archive.select_next_parent_and_layer(),
                             "prior_reviewer_critique": prior_critique,
                             "attempt_history": attempt_history[-6:],
                             "repo_file_index": repo_index,
@@ -860,9 +883,38 @@ class RLCREngine:
                 }
             )
 
-            # 2E. Promote or Rollback
-            if verdict == ReviewerVerdict.COMPLETE and gate_report.all_passed:
+            # 2E. Promote or Rollback + Update RSIBench Pareto UCB Archive
+            promoted_flag = bool(verdict == ReviewerVerdict.COMPLETE and gate_report.all_passed)
+            acc_score = (
+                float(outcome.oracle_prompts_passed) / float(max(1, outcome.oracle_prompts_total))
+                if outcome.oracle_prompts_total > 0
+                else 0.0
+            )
+            inc_l = float(outcome.gains.get("L", 1.0))
+            inc_t = float(outcome.gains.get("T", 1.0))
+            inc_m = float(outcome.gains.get("M", 1.0))
+            inc_g = float(outcome.gains.get("G", 1.0))
+            req_keys = ("tpot_short_ms", "decode_short_tok_s", "peak_rss_mib") if contract.target_device == "cpu" else ("tpot_short_ms", "decode_short_tok_s", "peak_vram_mib")
+            has_canonical_metrics = all(
+                (float(v0_baseline.get(k) or 0.0) > 0.0 and float(outcome.candidate_metrics.get(k) or 0.0) > 0.0)
+                for k in req_keys
+            )
+            if has_canonical_metrics:
+                from ..rsibench.cleanroom import compute_composite_gains
+
+                cum_gains = compute_composite_gains(v0_baseline, outcome.candidate_metrics, device=contract.target_device)
+            else:
+                cum_gains = {
+                    "L": round(parent_cum_gains["L"] * inc_l, 4),
+                    "T": round(parent_cum_gains["T"] * inc_t, 4),
+                    "M": round(parent_cum_gains["M"] * inc_m, 4),
+                    "G": round(parent_cum_gains["G"] * inc_g, 4),
+                }
+
+            entry_commit = ""
+            if promoted_flag:
                 commit_sha = self._git_commit_round(round_idx, pf_rec.hypothesis, outcome.gains)
+                entry_commit = commit_sha
                 accepted_commits.append(commit_sha)
                 series_metrics.append(
                     {
@@ -870,12 +922,12 @@ class RLCREngine:
                         "round": round_idx,
                         "commit": commit_sha,
                         "metrics": dict(outcome.candidate_metrics),
-                        "gains": dict(outcome.gains),
+                        "gains": dict(cum_gains),
                     }
                 )
                 baseline_profile = dict(outcome.candidate_metrics)
                 prior_critique = f"Round {round_idx} promoted ({commit_sha[:10]}). Look for next orthogonal gain."
-                self.ledger.append("round_promoted", round=round_idx, commit=commit_sha, gains=outcome.gains)
+                self.ledger.append("round_promoted", round=round_idx, commit=commit_sha, gains=outcome.gains, cumulative_gains=cum_gains)
                 final_state = "PROMOTED"
             elif verdict == ReviewerVerdict.BLOCK:
                 self._rollback()
@@ -888,7 +940,39 @@ class RLCREngine:
                 prior_critique = critique
                 self.ledger.append("round_rolled_back", round=round_idx, verdict=verdict.value, critique=critique)
 
+            entry_id = f"round_{round_idx:02d}"
+            archive.add(
+                ArchiveEntry(
+                    entry_id=entry_id,
+                    parent_id=current_parent_id,
+                    round_idx=round_idx,
+                    commit_sha=entry_commit or contract.baseline_commit,
+                    layer=pf_rec.selected_layer or contract.allowed_layers[0],
+                    speedup=float(cum_gains.get("T", 1.0)),
+                    vram_mib=float(outcome.candidate_metrics.get("peak_vram_mib") or 0.0),
+                    vram_efficiency=float(cum_gains.get("M", 1.0)),
+                    accuracy_score=acc_score,
+                    composite_g=float(cum_gains.get("G", 1.0)),
+                    gates_passed=gate_report.passed_count,
+                    gates_total=gate_report.total,
+                    promoted=promoted_flag,
+                    notes=pf_rec.hypothesis[:160],
+                ),
+                marginal_reward=max(0.0, inc_g - 1.0),
+            )
+            if promoted_flag:
+                current_parent_id = entry_id
+                parent_cum_gains = {
+                    "L": float(cum_gains.get("L", 1.0)),
+                    "T": float(cum_gains.get("T", 1.0)),
+                    "M": float(cum_gains.get("M", 1.0)),
+                    "G": float(cum_gains.get("G", 1.0)),
+                }
+            archive.save(ws / "pareto_archive.json")
+            self.ledger.append("pareto_archive_updated", round=round_idx, **archive.select_next_parent_and_layer())
+
         # ================= STAGE 3: AUTOTUNE & EXPORT =================
+        archive.save(ws / "pareto_archive.json")
         patch_path = self._export_cumulative_patch()
         autotune_out: dict[str, Any] = {}
         if self.autotuner_fn is not None:

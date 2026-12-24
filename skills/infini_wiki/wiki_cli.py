@@ -1,7 +1,7 @@
 """Schema-validated, queryable InfiniWiki knowledge base CLI (KDA KernelWiki style).
 
 Supports:
-- Parsing YAML-frontmatter Markdown cards (`id`, `title`, `category`, `confidence` in {L1, L2},
+- Parsing YAML-frontmatter Markdown cards (`id`, `title`, `category`, `confidence` in {L1, L2, L3},
   `hardware`, `metrics`, `related_cards`, `source`).
 - Strict schema & cross-card link integrity validation (`0` dead `related_cards` or `wiki://` links).
 - Deterministic keyword & metric-signal search for Builder Research and Profiler auto-linking.
@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 REQUIRED_FIELDS = ("id", "title", "category", "confidence", "hardware", "metrics", "related_cards", "source")
-VALID_CONFIDENCE = frozenset({"L1", "L2"})
+VALID_CONFIDENCE = frozenset({"L1", "L2", "L3"})
 VALID_CATEGORIES = frozenset({"hardware", "architecture", "optimization"})
 WIKI_LINK_RE = re.compile(r"wiki://([a-z0-9_]+)")
 
@@ -110,7 +110,7 @@ class InfiniWiki:
             self.cards[card.id] = card
 
     def validate(self) -> tuple[bool, list[str]]:
-        """Validate schema constraints, L1/L2 confidence levels, and zero dead links."""
+        """Validate schema constraints, L1/L2/L3 confidence levels, and zero dead links."""
         errors: list[str] = []
         if not self.cards:
             errors.append("No InfiniWiki cards loaded")
@@ -119,7 +119,7 @@ class InfiniWiki:
             if card.path.stem != cid:
                 errors.append(f"{card.path.name}: filename stem must match card id {cid!r}")
             if card.confidence not in VALID_CONFIDENCE:
-                errors.append(f"{cid}: invalid confidence {card.confidence!r}; expected L1 or L2")
+                errors.append(f"{cid}: invalid confidence {card.confidence!r}; expected L1, L2, or L3")
             if card.category not in VALID_CATEGORIES:
                 errors.append(f"{cid}: invalid category {card.category!r}")
             if not card.body.strip():
@@ -190,10 +190,14 @@ def run_wiki_cli(argv: list[str] | None = None) -> int:
     p_s = sub.add_parser("search")
     p_s.add_argument("--query", required=True)
     p_s.add_argument("--top-k", type=int, default=5)
-    p_s.add_argument("--confidence", choices=("L1", "L2"), default=None)
+    p_s.add_argument("--confidence", choices=("L1", "L2", "L3"), default=None)
 
     p_g = sub.add_parser("get")
     p_g.add_argument("--id", required=True)
+
+    p_d = sub.add_parser("distill")
+    p_d.add_argument("--run-dir", required=True)
+    p_d.add_argument("--out-dir", required=True)
 
     sub.add_parser("validate")
     sub.add_parser("list")
@@ -220,6 +224,16 @@ def run_wiki_cli(argv: list[str] | None = None) -> int:
     if args.action == "search":
         hits = wiki.search(args.query, top_k=args.top_k, confidence=args.confidence)
         print(json.dumps([c.to_summary() for c in hits], indent=2, ensure_ascii=False))
+        return 0
+    if args.action == "distill":
+        from .distill import distill_l3_card_from_run
+
+        try:
+            res = distill_l3_card_from_run(args.run_dir, args.out_dir, base_wiki=wiki)
+        except (ValueError, FileNotFoundError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, indent=2, ensure_ascii=False))
+            return 2
+        print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
     return 2
 

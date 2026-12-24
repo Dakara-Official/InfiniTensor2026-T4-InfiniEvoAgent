@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import sys
 from typing import Any
 
-VRAM_TIERS_MIB = (16384, 24576, 49152, 65536, 98304)
+VRAM_TIERS_MIB = (12288, 16384, 24576, 49152, 65536, 98304)
 
 
 def recommend_edge_dispatch(
@@ -31,7 +32,9 @@ def recommend_edge_dispatch(
         }
 
     attn = "flash-attn" if dev in ("cuda", "metax") else "default"
-    if vram_budget_mib <= 16384:
+    if vram_budget_mib <= 12288:
+        cache_type, max_cache, max_bs, dtype = "paged", 1024, 1, "w4a16"
+    elif vram_budget_mib <= 16384:
         cache_type, max_cache, max_bs, dtype = "static", 1024, 2, "float16"
     elif vram_budget_mib <= 24576:
         cache_type, max_cache, max_bs, dtype = "paged", 2048, 4, "bfloat16"
@@ -61,7 +64,7 @@ def synthesize_edge_profiles(
     dst = pathlib.Path(out_dir)
     dst.mkdir(parents=True, exist_ok=True)
     dev = device.lower()
-    tiers = (0,) if dev == "cpu" else (16384, 24576, 65536)
+    tiers = (0,) if dev == "cpu" else (12288, 16384, 24576, 65536)
     plans: dict[str, dict[str, Any]] = {}
     emitted_files: list[str] = []
 
@@ -71,7 +74,7 @@ def synthesize_edge_profiles(
         plans[label] = rec
         env_path = dst / f"edge_{label}.env"
         env_txt = (
-            f"# Synthesized by InfiniEvoAgent v5.0 Stage-3 Edge Autotuner ({label})\n"
+            f"# Synthesized by InfiniEvoAgent v5.1 Stage-3 Edge Autotuner ({label})\n"
             f"EDGE_DEVICE={rec['device']}\n"
             f"EDGE_DTYPE={rec['dtype']}\n"
             f"EDGE_CACHE_TYPE={rec['cache_type']}\n"
@@ -91,11 +94,44 @@ def synthesize_edge_profiles(
 
 
 def run_autotuner_cli(argv: list[str] | None = None) -> int:
+    eff_argv = list(sys.argv[1:]) if argv is None else list(argv)
+    if eff_argv and eff_argv[0] == "conformance":
+        from .conformance import (
+            default_repo_conformance_profiles,
+            evaluate_edge_conformance,
+            render_conformance_markdown,
+        )
+
+        pc = argparse.ArgumentParser(prog="edge-autotuner conformance")
+        pc.add_argument("--repo-root", default=str(pathlib.Path(__file__).resolve().parent.parent.parent))
+        pc.add_argument("--out-dir", default="")
+        pc.add_argument("--margin-pct", type=float, default=5.0)
+        pc.add_argument("--min-kv-tokens", type=int, default=2048)
+        pc.add_argument("--require-zero-torch", action="store_true")
+        cargs = pc.parse_args(eff_argv[1:])
+        rep = evaluate_edge_conformance(
+            default_repo_conformance_profiles(cargs.repo_root),
+            safety_margin_pct=cargs.margin_pct,
+            min_kv_tokens=cargs.min_kv_tokens,
+            require_zero_torch=cargs.require_zero_torch,
+        )
+        if cargs.out_dir:
+            od = pathlib.Path(cargs.out_dir)
+            od.mkdir(parents=True, exist_ok=True)
+            (od / "conformance_report.json").write_text(
+                json.dumps(rep, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+            )
+            (od / "conformance_report.md").write_text(
+                render_conformance_markdown(rep), encoding="utf-8", newline="\n"
+            )
+        print(json.dumps(rep, indent=2, ensure_ascii=False))
+        return 0
+
     p = argparse.ArgumentParser(prog="edge-autotuner", description="Stage-3 Edge Autotuner CLI")
     p.add_argument("--metrics", required=True, help="JSON file containing measured metrics")
     p.add_argument("--device", default="cuda", choices=("cuda", "metax", "ascend", "cpu"))
     p.add_argument("--out-dir", required=True, help="Directory for synthesized .env profiles and dispatch_plan.json")
-    args = p.parse_args(argv)
+    args = p.parse_args(eff_argv)
     raw = json.loads(pathlib.Path(args.metrics).read_text(encoding="utf-8"))
     metrics = raw.get("evolved_median") or raw.get("metrics") or raw
     res = synthesize_edge_profiles(metrics, args.device, args.out_dir)

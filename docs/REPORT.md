@@ -1,4 +1,4 @@
-# InfiniEvoAgent v5.0 — Technical & Verification Report (`Humanize × KDA × RSIBench-Infra`)
+# InfiniEvoAgent v5.1 — Technical & Verification Report (`Humanize × KDA × RSIBench-Infra`)
 
 > **2026 Autumn InfiniTensor Competition · Track 4 (Agent Track) · Problem #2: Edge Inference Engine Self-Evolving Agent**
 >
@@ -16,8 +16,8 @@
 | Architectural Pillar | Module Location | Key Mechanism |
 | :--- | :--- | :--- |
 | **Humanize Judgement Engineering** | [`../infinievo/humanize/`](../infinievo/humanize/) | Immutable SHA-256 frozen `PlanContract`, Plan-Comprehension Pre-Flight Gate, **24 Deterministic Mechanical Gates**, strict Dual-Role **Builder ↔ Independent Reviewer** RLCR Markov loop (isolated sessions, zero CoT leakage, mechanical override), SHA-256 `EventLedger`, scoped `grep` / verbatim `read_files` / `replace_all` / duplicate-diff safeguards |
-| **KDA Modular Skills** | [`../skills/`](../skills/) | Schema-validated `InfiniWiki` (8 `L1`/`L2` cards, 0 dead links), chip-agnostic `profiler_report` (`nvidia_nvml_trace`, `metax_mxsmi_trace`, `ascend_msprof`, `cpu_edge_proc` + `Profiler ↔ Wiki` auto-linking + `compare-series`), Stage-3 `edge_autotuner` |
-| **RSIBench-Infra Full-Stack Protocol** | [`../infinievo/rsibench/`](../infinievo/rsibench/), [`../docker/`](../docker/) | Explicit 3-layer action space (`engine` / `kernel` / `build_runtime`), quality-first greedy parity oracle + paired A/B scorer + immutable `.so` rollback, deterministic OCI edge layer packaging |
+| **KDA Modular Skills** | [`../skills/`](../skills/) | Schema-validated `InfiniWiki` (8 `L1`/`L2` cards + SHA-256-gated `L3` empirical card distillation, 0 dead links), chip-agnostic `profiler_report` (`nvidia_nvml_trace`, `metax_mxsmi_trace`, `ascend_msprof`, `cpu_edge_proc` + `Profiler ↔ Wiki` auto-linking + `compare-series`), Stage-3 `edge_autotuner` + `24GB/16GB/12GB` VRAM conformance suite |
+| **RSIBench-Infra Full-Stack Protocol** | [`../infinievo/rsibench/`](../infinievo/rsibench/), [`../docker/`](../docker/) | Explicit 3-layer action space (`engine` / `kernel` / `build_runtime`), 3D Pareto Frontier `(Speedup, VRAM, Accuracy)` UCB1 archive (`pareto_archive.py`), quality-first greedy parity oracle + paired A/B scorer + immutable `.so` rollback, deterministic OCI edge layer packaging, offline HTML dashboard (`scripts/render_dashboard.py`), and multi-layer 27B campaign runner (`scripts/run_v51_multilayer_pro6000.sh`) |
 
 ---
 
@@ -95,4 +95,4 @@ Applying [`../artifacts/final_cumulative.patch`](../artifacts/final_cumulative.p
 - **Unbroken SHA-256 Hash Chains**:
   - **Live 27B PRO 6000 RLCR (`records/v5_live_pro6000/events.jsonl`)**: `42` events, `231,536` local 27B tokens, `408.55 s` local LLM time, `head=4a5a2403...`, `ok=true`.
   - **Historical 22-Wave Archive (`records/all_22_chains_summary.json` + `records/trajectory.jsonl`)**: `22/22` chains PASS (`7,558` events, `209` generations, `5` accepted commits, `2,559` local calls, `18,168,144` tokens, `25,870.4 s` local compute — zero external APIs; primary `597`-event chain verified live).
-- **One-Command Offline Verification**: `python3 -B scripts/verify_repo.py` verifies `SHA256SUMS.txt` `100%`, `0` duplicates, verbatim signed `HONOR_CODE.md`, Python AST, `8/8` InfiniWiki cards (`0` dead links), all `80/80` unit & integration tests (`-W error::ResourceWarning`), BOTH cryptographic hash chains (`42` + `597` events), and link/secret hygiene.
+- **One-Command Offline Verification**: `python3 -B scripts/verify_repo.py` verifies `SHA256SUMS.txt` `100%`, `0` duplicates, verbatim signed `HONOR_CODE.md`, Python AST, `8/8` InfiniWiki cards (`0` dead links), all `114/114` unit & integration tests (`-W error::ResourceWarning`), BOTH cryptographic hash chains (`42` + `597` events), and link/secret hygiene.

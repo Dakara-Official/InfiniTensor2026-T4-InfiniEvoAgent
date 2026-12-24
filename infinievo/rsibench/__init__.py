@@ -9,13 +9,18 @@ from .cleanroom import (
     snapshot_native_binaries,
     verify_patch_roundtrip,
 )
+from .pareto_archive import ArchiveEntry, ParetoArchive, RSIBENCH_LAYERS, dominates
 
 __all__ = [
+    "ArchiveEntry",
     "BuildResult",
     "DEFAULT_ORACLE_PROMPTS",
+    "ParetoArchive",
+    "RSIBENCH_LAYERS",
     "check_gpu_preflight_idle",
     "classify_rsibench_layer",
     "compute_composite_gains",
+    "dominates",
     "exact_sign_test_pvalues",
     "restore_native_snapshot",
     "run_incremental_build",
