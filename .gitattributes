@@ -13,9 +13,9 @@
 HONOR_CODE.md -text
 records/trajectory.jsonl -text
 records/trajectory.sha256 -text
-records/v5_live_pro6000/events.jsonl -text
-records/v5_live_pro6000/events.sha256 -text
-records/v5_live_pro6000/docs/plan.json -text
-records/v5_live_pro6000/docs/plan.sha256 -text
-records/v5_live_pro6000/cumulative.patch -text
+records/v54_live_pro6000/events.jsonl -text
+records/v54_live_pro6000/events.sha256 -text
+records/v54_live_pro6000/docs/plan.json -text
+records/v54_live_pro6000/docs/plan.sha256 -text
+records/v54_live_pro6000/cumulative.patch -text
 artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch -text
