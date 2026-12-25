@@ -10,7 +10,7 @@ This directory archives the unmodified cryptographic evidence from our **100%-lo
 | `v1_round03` (`852f8bb7`) | 3 | `line_range` | `20,836.0` (`-39.88%`) | `78.55` | `309.66` | `1.0048` (`1.0063`) | `1.0104` | `1.2564` | **`1.0845`** | `0.039347` |
 | **`v2_round11`** (`80f6ed83`) | **11** | **`search_replace`** | **`16,804.0` (`-51.52%`)** | **`78.59`** | **`309.61`** | **`1.0068` (`1.0084`)** | **`1.0104`** | **`1.3841`** | **`1.1208`** | **`0.053445`** |
 
-- **All-Time Track 4 Live Record**: **`G = 1.1208` (`+12.08%`)** surpasses every prior autonomous Track 4 milestone (`v5.0` `1.1063`, `v5.2` `1.0791`, `v5.3` `1.1047`) with **`-17,856.0 MiB` (`-51.52%`, `2.0626×` VRAM efficiency)**, **`+6,543.2 MiB` headroom** on the `24GB` edge tier (`4,096`-token KV pool `>= 2,048` budget), **`6/6` bit-exact parity**, **`0` `libtorch`**, and **`+434.5%`** 3D Pareto Hypervolume expansion (`0.010000 -> 0.053445`).
+- **All-Time Track 4 Live Record**: **`G = 1.1208` (`+12.08%`)** surpasses every prior autonomous Track 4 milestone (`v5.0` `1.1063`, `v5.2` `1.0791`, `v5.3` `1.1047`) with **`-17,856.0 MiB` (`-51.52%`, `2.0626×` VRAM efficiency)**, **`+6,543.2 MiB` headroom** on the `24GB` edge tier (`4,096`-token KV pool `>= 2,048` budget), **`6/6` bit-exact parity**, **`0` `libtorch`**, and **`+434.4%`** 3D Pareto Hypervolume expansion (`0.010000 -> 0.053445`).
 
 ## Full 3-Layer RSIBench-Infra Exploration & Provenance (`113` Chained SHA-256 Events, `0` Truncations)
 
@@ -30,6 +30,6 @@ This directory archives the unmodified cryptographic evidence from our **100%-lo
 ## Deduplication Notes (Repository `EXACT_DUPLICATE_GROUPS == 0` Policy)
 
 Three intermediate diffs in this campaign converged byte-for-byte with earlier archived runs and are referenced canonically to maintain `EXACT_DUPLICATE_GROUPS == 0`:
-- Round 1 exploratory diff (`engine_config.py` `512 -> 256`) is byte-identical to [`../v53_live_pro6000/diffs/round_03.diff`](../v53_live_pro6000/diffs/round_03.diff).
+- Round 1 exploratory diff (`engine_config.py` `512 -> 128`) is byte-identical to [`../v53_live_pro6000/diffs/round_03.diff`](../v53_live_pro6000/diffs/round_03.diff).
 - Round 3 promoted diff (`num_blocks 512 -> 128` across 3 files) is byte-identical to [`../v52_live_pro6000/cumulative.patch`](../v52_live_pro6000/cumulative.patch) (proving independent cross-version reproducibility!).
 - Round 5 exploratory diff (`xmake.lua`) is byte-identical to [`../v53_live_pro6000/diffs/round_08.diff`](../v53_live_pro6000/diffs/round_08.diff).

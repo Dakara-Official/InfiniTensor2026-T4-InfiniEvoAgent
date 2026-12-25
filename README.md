@@ -19,7 +19,7 @@
 | `v1_round03` (`852f8bb7`) | 3 | `line_range` | `20,836.0 MiB` (`-39.88%`) | `78.55 / 309.66` | `1.0048` (`1.0063`) | `1.0104` | `1.2564` | **`1.0845`** | `0.039347` |
 | **`v2_round11`** (`80f6ed83`) | **11** | **`search_replace`** | **`16,804.0 MiB` (`-51.52%`)** | **`78.59 / 309.61`** | **`1.0068` (`1.0084`)** | **`1.0104`** | **`1.3841`** | **`1.1208`** | **`0.053445`** |
 
-- **All-Time #1 Track 4 Live Record**: **`G = 1.1208` (`+12.08%`)** surpasses every prior Track 4 autonomous milestone (`v5.0` `1.1063`, `v5.2` `1.0791`, `v5.3` `1.1047`) via **true 2-step compounding** (`num_blocks: 512 → 128 → 16`, preserving `16×256 = 4,096`-token KV capacity `>= 2,048` budget), achieving **`-17,856.0 MiB` (`-51.52%`, `2.0626×` VRAM)**, **`+1.03%` / `+1.04%`** decode/batch-4 throughput, **`+434.5%`** 3D Pareto HV expansion (`0.010000 → 0.053445`), **`6/6` bit-exact parity**, **`0 libtorch`**, and **`+6,543.2 MiB` headroom** on the `24GB` edge tier.
+- **All-Time #1 Track 4 Live Record**: **`G = 1.1208` (`+12.08%`)** surpasses every prior Track 4 autonomous milestone (`v5.0` `1.1063`, `v5.2` `1.0791`, `v5.3` `1.1047`) via **true 2-step compounding** (`num_blocks: 512 → 128 → 16`, preserving `16×256 = 4,096`-token KV capacity `>= 2,048` budget), achieving **`-17,856.0 MiB` (`-51.52%`, `2.0626×` VRAM)**, **`+1.03%` / `+1.04%`** decode/batch-4 throughput, **`+434.4%`** 3D Pareto HV expansion (`0.010000 → 0.053445`), **`6/6` bit-exact parity**, **`0 libtorch`**, and **`+6,543.2 MiB` headroom** on the `24GB` edge tier.
 
 ### Full 3-Layer RSIBench-Infra Exploration & Mechanical Discipline (`113` Chained Events, `0` Truncations)
 
