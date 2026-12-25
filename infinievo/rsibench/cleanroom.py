@@ -291,6 +291,8 @@ def run_interleaved_verify_ab(
     """Execute interleaved AB/BA isolated clean-room A/B verification with exact binomial sign tests."""
     if pairs < 1:
         raise ValueError("pairs must be >= 1")
+    if repeats < 1:
+        raise ValueError("repeats must be >= 1")
     base_dir = pathlib.Path(baseline_repo).resolve()
     evo_dir = pathlib.Path(evolved_repo).resolve()
     idle_ok, idle_msg = check_gpu_preflight_idle(device, gpu_id)
@@ -307,7 +309,21 @@ def run_interleaved_verify_ab(
             raw_pair: dict[str, dict[str, Any]] = {}
             for side in order:
                 repo = base_dir if side == "baseline" else evo_dir
-                raw_pair[side] = probe_fn(repo, tmp / f"p{pair_idx}_{side}.json", pair_idx, side)
+                rep = probe_fn(repo, tmp / f"p{pair_idx}_{side}.json", pair_idx, side)
+                # Fail closed if the underlying probe silently ignored CLI overrides
+                if "device" in rep and str(rep["device"]).strip().lower() != str(device).strip().lower():
+                    raise RuntimeError(f"Probe device mismatch on {side}: requested {device!r}, got {rep['device']!r}")
+                if "dtype" in rep and str(rep["dtype"]).strip().lower() != str(dtype).strip().lower():
+                    raise RuntimeError(f"Probe dtype mismatch on {side}: requested {dtype!r}, got {rep['dtype']!r}")
+                if "max_cache_len" in rep and int(rep["max_cache_len"]) != int(max_cache_len):
+                    raise RuntimeError(
+                        f"Probe max_cache_len mismatch on {side}: requested {max_cache_len}, got {rep['max_cache_len']}"
+                    )
+                if "inner_repeats" in rep and int(rep["inner_repeats"]) != int(repeats):
+                    raise RuntimeError(
+                        f"Probe inner_repeats mismatch on {side}: requested {repeats}, got {rep['inner_repeats']}"
+                    )
+                raw_pair[side] = rep
             b_rep = raw_pair["baseline"]
             e_rep = raw_pair["evolved"]
             s_ok, b4_ok = parity_fn(b_rep, e_rep) if parity_fn else (True, True)
@@ -351,6 +367,7 @@ def run_interleaved_verify_ab(
         "gpu_preflight_idle": idle_ok,
         "gpu_preflight_detail": idle_msg,
         "device": device,
+        "gpu_id": gpu_id,
         "dtype": dtype,
         "max_cache_len": max_cache_len,
         "pairs": pairs,

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -55,6 +56,11 @@ def _cmd_verify_ab(args: argparse.Namespace) -> int:
             out_json=out_fp,
             edge_script=edge_script,
             inherit_defaults=True,
+            device=args.device,
+            gpu_id=args.gpu_id,
+            dtype=args.dtype,
+            max_cache_len=args.max_cache_len,
+            repeats=args.repeats,
         )
 
     res = run_interleaved_verify_ab(
@@ -104,9 +110,29 @@ def _run_edge_probe_metrics(
     out_json: pathlib.Path,
     edge_script: pathlib.Path,
     inherit_defaults: bool = True,
+    device: str | None = None,
+    gpu_id: int | None = None,
+    dtype: str | None = None,
+    max_cache_len: int | None = None,
+    repeats: int | None = None,
 ) -> dict[str, Any]:
-    env_overrides = {"EDGE_INHERIT_DEFAULTS": "1" if inherit_defaults else "0"}
-    import os
+    env_overrides: dict[str, str] = {"EDGE_INHERIT_DEFAULTS": "1" if inherit_defaults else "0"}
+    if device is not None:
+        env_overrides["EDGE_DEVICE_OVERRIDE"] = str(device)
+    if gpu_id is not None and device is not None:
+        dev_low = str(device).strip().lower()
+        if dev_low == "cuda":
+            env_overrides["CUDA_VISIBLE_DEVICES"] = str(int(gpu_id))
+        elif dev_low == "metax":
+            env_overrides["MACA_VISIBLE_DEVICES"] = str(int(gpu_id))
+        elif dev_low == "ascend":
+            env_overrides["ASCEND_RT_VISIBLE_DEVICES"] = str(int(gpu_id))
+    if dtype is not None:
+        env_overrides["EDGE_DTYPE_OVERRIDE"] = str(dtype)
+    if max_cache_len is not None:
+        env_overrides["EDGE_MAX_CACHE_LEN_OVERRIDE"] = str(int(max_cache_len))
+    if repeats is not None:
+        env_overrides["EDGE_REPEATS_OVERRIDE"] = str(max(1, int(repeats)))
 
     env = os.environ.copy()
     env.update(env_overrides)
@@ -219,6 +245,8 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
             out_json=ws_dir / "baseline_edge.json",
             edge_script=edge_script,
             inherit_defaults=True,
+            device=args.device,
+            gpu_id=args.gpu_id,
         )
         state["baseline_rep"] = rep
         m = _extract_metrics_from_edge_report(rep)
@@ -259,6 +287,8 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
                 out_json=round_dir / "cand_edge.json",
                 edge_script=edge_script,
                 inherit_defaults=True,
+                device=args.device,
+                gpu_id=args.gpu_id,
             )
         except Exception as exc:
             return EvaluationOutcome(build_ok=True, build_detail=f"Runtime probe error: {exc}", gpu_preflight_idle=idle_ok)

@@ -100,7 +100,7 @@ pytest -q -W error
 Or inspect individual subsystems directly:
 
 ```bash
-# 1. Full 154 zero-warning unit & integration tests (all 24 gates, RLCR loop, acyclic imports, verify-ab, line_range/unified_diff C++ editor, truncation recovery, 3D Pareto HV, L3 distillation, 24/16/12GB conformance, zero-CDN dashboard, all 4 live ledgers)
+# 1. Full 156 zero-warning unit & integration tests (all 24 gates, RLCR loop, acyclic imports, verify-ab, line_range/unified_diff C++ editor, truncation recovery, 3D Pareto HV, L3 distillation, 24/16/12GB conformance, zero-CDN dashboard, all 4 live ledgers)
 PYTHONPATH=. python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 
 # 2. Validate KDA skills (InfiniWiki schema & 0 dead links) and distill L3 card from live v5.3 run
@@ -135,7 +135,7 @@ bash scripts/run_v53_multilayer_pro6000.sh
 | # | Claim to Audit | Exact Offline Verification Command | Source / Evidence |
 | :-: | :--- | :--- | :--- |
 | 1 | **100% File Integrity, 0 Duplicates, 0 Leaks, Verbatim Honor Code** | `python3 -B scripts/verify_repo.py` | [`SHA256SUMS.txt`](SHA256SUMS.txt), [`HONOR_CODE.md`](HONOR_CODE.md) |
-| 2 | **Zero-Warning Test Suite (`154/154` PASS) & Acyclic DAG Imports** | `pytest -q -W error` | [`tests/`](tests/) (`test_01..test_154`) |
+| 2 | **Zero-Warning Test Suite (`156/156` PASS) & Acyclic DAG Imports** | `pytest -q -W error` | [`tests/`](tests/) (`test_01..test_156`) |
 | 3 | **All 4 Unbroken SHA-256 Ledgers (100% Local Loopback)** | `PYTHONPATH=. python3 -B -m infinievo verify-chain --run-dir records/v53_live_pro6000` | [`infinievo/humanize/ledger.py`](infinievo/humanize/ledger.py) |
 | 4 | **Offline Zero-CDN HTML Dashboard (3-Layer Diffs + SHA-256 Badge)** | Open [`records/v53_live_pro6000/dashboard.html`](records/v53_live_pro6000/dashboard.html) | [`scripts/render_dashboard.py`](scripts/render_dashboard.py) |
 | 5 | **24GB / 16GB / 12GB Conformance & SHA-256-Gated L3 Distillation** | `PYTHONPATH=. python3 -B -m infinievo autotune conformance --repo-root .` | [`skills/edge_autotuner/conformance.py`](skills/edge_autotuner/conformance.py) |
@@ -154,6 +154,6 @@ bash scripts/run_v53_multilayer_pro6000.sh
 | [`scripts/`](scripts/) | `verify_repo.py`, `render_dashboard.py` (flagship offline zero-CDN HTML dashboard), `run_v53_multilayer_pro6000.sh` (live 27B 3-layer campaign), `install.sh`, `install_skills.sh`, `run_rlcr_v5.sh`, `reproduce_cleanroom_ab_and_edge.sh` |
 | [`artifacts/`](artifacts/) | [`final_cumulative.patch`](artifacts/final_cumulative.patch), 3 step patches, commit/tree SHAs, clean-room apply logs, `deps_provenance/` (incl. host `qwen35_awq_modules_to_not_convert.patch`) |
 | [`records/`](records/) | Live `v5.3` PRO 6000 3-layer run ([`v53_live_pro6000/`](records/v53_live_pro6000/README.md) + [`dashboard.html`](records/v53_live_pro6000/dashboard.html)), Live `v5.2` run ([`v52_live_pro6000/`](records/v52_live_pro6000/compare_series.md)), Live `v5.0` compounding run ([`v5_live_pro6000/`](records/v5_live_pro6000/compare_series.md)), 597-event `trajectory.jsonl` + `.sha256`, `all_22_chains_summary.json`, dual-vendor `ab_metax_c550.json` & `ab_nvidia_pro6000.json`, `w4_qwen35_readiness.json` |
-| [`tests/`](tests/) | [`test_v5_humanize_kda_rsibench.py`](tests/test_v5_humanize_kda_rsibench.py) + [`test_v51_pareto_l3_conformance_dashboard.py`](tests/test_v51_pareto_l3_conformance_dashboard.py) + [`test_v53_kernel_edits_and_truncation.py`](tests/test_v53_kernel_edits_and_truncation.py) (`154` zero-warning tests under `-W error`) |
+| [`tests/`](tests/) | [`test_v5_humanize_kda_rsibench.py`](tests/test_v5_humanize_kda_rsibench.py) + [`test_v51_pareto_l3_conformance_dashboard.py`](tests/test_v51_pareto_l3_conformance_dashboard.py) + [`test_v53_kernel_edits_and_truncation.py`](tests/test_v53_kernel_edits_and_truncation.py) (`156` zero-warning tests under `-W error`) |
 | [`docs/REPORT.md`](docs/REPORT.md) | Full technical, architectural, live 27B 3-layer RLCR, and cross-platform verification report |
 | Root Compliance | [`HONOR_CODE.md`](HONOR_CODE.md) (signed verbatim), [`REFERENCE.md`](REFERENCE.md) (complete 6-field attribution), [`PR_DESCRIPTION.md`](PR_DESCRIPTION.md), [`SHA256SUMS.txt`](SHA256SUMS.txt), [`LICENSE`](LICENSE) |

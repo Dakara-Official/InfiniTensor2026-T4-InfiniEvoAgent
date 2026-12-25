@@ -1268,6 +1268,222 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         sub_actions = [a for a in parser._actions if hasattr(a, "choices") and isinstance(a.choices, dict)]
         self.assertTrue(any("verify-ab" in a.choices for a in sub_actions))
 
+    def test_155_verify_ab_and_rlcr_forward_gpu_dtype_cache_len_and_repeats(self):
+        """verify-ab & run forward GPU pinning + dtype/max_cache_len/repeats overrides into deploy_and_verify.sh and fail closed on drift."""
+        import contextlib
+        import io
+        from types import SimpleNamespace
+        from unittest import mock
+        from infinievo import cli as cli_mod
+        from infinievo.rsibench.cleanroom import run_interleaved_verify_ab
+
+        # 1. _run_edge_probe_metrics forwards vendor GPU env var + all 4 overrides
+        seen_envs: list[dict[str, str]] = []
+
+        def fake_subproc_run(cmd, env=None, capture_output=True, text=True, timeout=None):
+            seen_envs.append(dict(env or {}))
+            out_fp = pathlib.Path(cmd[cmd.index("--out-json") + 1])
+            out_fp.parent.mkdir(parents=True, exist_ok=True)
+            is_evo = "evolved" in cmd[cmd.index("--source-dir") + 1]
+            rep = {
+                "ok": True,
+                "device": env.get("EDGE_DEVICE_OVERRIDE", "cuda"),
+                "dtype": env.get("EDGE_DTYPE_OVERRIDE", "bfloat16"),
+                "max_cache_len": int(env.get("EDGE_MAX_CACHE_LEN_OVERRIDE", "1024")),
+                "inner_repeats": int(env.get("EDGE_REPEATS_OVERRIDE", "1")),
+                "load_s": 2.38 if is_evo else 2.40,
+                "peak_vram_polled_mib": 18532.0 if is_evo else 34660.0,
+                "peak_rss_mib": 4450.0,
+                "steady_rss_mib": 1150.0,
+                "private_dirty_mib": 900.0,
+                "results": [
+                    {"prompt_idx": 0, "ttft_ms": 12.9, "tpot_ms": 12.7, "decode_tok_s": 78.6 if is_evo else 77.5, "token_ids": [1, 2, 3]},
+                    {"prompt_idx": 1, "ttft_ms": 13.0, "tpot_ms": 12.8, "decode_tok_s": 78.5 if is_evo else 77.4, "token_ids": [4, 5, 6]},
+                ],
+                "batch4": {
+                    "tok_s": 310.0 if is_evo else 305.0,
+                    "token_ids_per_prompt": [[1, 2], [3, 4], [5, 6], [7, 8]],
+                },
+            }
+            out_fp.write_text(json.dumps(rep), encoding="utf-8", newline="\n")
+            return subprocess.CompletedProcess(cmd, 0, stdout="{}", stderr="")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            for dev, gpu_id, env_key in (("cuda", 2, "CUDA_VISIBLE_DEVICES"), ("metax", 1, "MACA_VISIBLE_DEVICES"), ("ascend", 3, "ASCEND_RT_VISIBLE_DEVICES")):
+                with mock.patch("infinievo.cli.subprocess.run", side_effect=fake_subproc_run):
+                    cli_mod._run_edge_probe_metrics(
+                        target_repo=root / "repo",
+                        deps_prefix=root / "deps",
+                        model_path="Qwen3-8B",
+                        profile_env=ROOT / "edge" / "profiles" / "edge_c550_lowvram.env",
+                        out_json=root / f"out_{dev}.json",
+                        edge_script=ROOT / "edge" / "deploy_and_verify.sh",
+                        device=dev,
+                        gpu_id=gpu_id,
+                        dtype="float16",
+                        max_cache_len=2048,
+                        repeats=4,
+                    )
+                last_env = seen_envs[-1]
+                self.assertEqual(last_env[env_key], str(gpu_id))
+                self.assertEqual(last_env["EDGE_DEVICE_OVERRIDE"], dev)
+                self.assertEqual(last_env["EDGE_DTYPE_OVERRIDE"], "float16")
+                self.assertEqual(last_env["EDGE_MAX_CACHE_LEN_OVERRIDE"], "2048")
+                self.assertEqual(last_env["EDGE_REPEATS_OVERRIDE"], "4")
+
+            # 2. End-to-end _cmd_verify_ab forwards all 4 flags into every AB/BA subprocess and matches JSON
+            seen_envs.clear()
+            base_dir = root / "baseline"
+            evo_dir = root / "evolved"
+            base_dir.mkdir()
+            evo_dir.mkdir()
+            ab_out = root / "ab_verification.json"
+            args = build_parser().parse_args(
+                [
+                    "verify-ab",
+                    "--baseline-repo", str(base_dir),
+                    "--evolved-repo", str(evo_dir),
+                    "--deps-prefix", str(root / "deps"),
+                    "--model-path", "Qwen3-8B",
+                    "--device", "metax",
+                    "--dtype", "float16",
+                    "--gpu-id", "1",
+                    "--max-cache-len", "2048",
+                    "--pairs", "2",
+                    "--repeats", "4",
+                    "--out-json", str(ab_out),
+                ]
+            )
+            with (
+                mock.patch("infinievo.rsibench.cleanroom.check_gpu_preflight_idle", return_value=(True, "idle")),
+                mock.patch("infinievo.cli.subprocess.run", side_effect=fake_subproc_run),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                rc = cli_mod._cmd_verify_ab(args)
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(seen_envs), 4)
+            for e in seen_envs:
+                self.assertEqual(e["MACA_VISIBLE_DEVICES"], "1")
+                self.assertEqual(e["EDGE_DEVICE_OVERRIDE"], "metax")
+                self.assertEqual(e["EDGE_DTYPE_OVERRIDE"], "float16")
+                self.assertEqual(e["EDGE_MAX_CACHE_LEN_OVERRIDE"], "2048")
+                self.assertEqual(e["EDGE_REPEATS_OVERRIDE"], "4")
+            ab_data = json.loads(ab_out.read_text(encoding="utf-8"))
+            self.assertTrue(ab_data["oracle_all_pass"])
+            self.assertEqual(ab_data["device"], "metax")
+            self.assertEqual(ab_data["gpu_id"], 1)
+            self.assertEqual(ab_data["dtype"], "float16")
+            self.assertEqual(ab_data["max_cache_len"], 2048)
+            self.assertEqual(ab_data["inner_repeats"], 4)
+
+            # 3. Fail-closed guard catches silent config drift from a misbehaving probe
+            with self.assertRaises(RuntimeError):
+                run_interleaved_verify_ab(
+                    baseline_repo=base_dir,
+                    evolved_repo=evo_dir,
+                    deps_prefix=root,
+                    model_path="Qwen3-8B",
+                    device="cpu",
+                    dtype="float16",
+                    max_cache_len=2048,
+                    pairs=1,
+                    repeats=4,
+                    probe_fn=lambda r, o, i, s: {
+                        "ok": True,
+                        "device": "cpu",
+                        "dtype": "bfloat16",
+                        "max_cache_len": 1024,
+                        "inner_repeats": 1,
+                        "metrics": {"peak_rss_mib": 1000.0},
+                    },
+                )
+
+            # 4. _cmd_run_rlcr forwards device & gpu_id in BOTH baseline_profiler and evaluator
+            rlcr_calls: list[dict] = []
+
+            def fake_probe(**kwargs):
+                rlcr_calls.append(kwargs)
+                return {
+                    "ok": True,
+                    "load_s": 2.4,
+                    "peak_vram_polled_mib": 18532.0,
+                    "peak_rss_mib": 4400.0,
+                    "steady_rss_mib": 1100.0,
+                    "private_dirty_mib": 900.0,
+                    "results": [{"ttft_ms": 13.0, "tpot_ms": 12.8, "decode_tok_s": 78.0, "token_ids": [1, 2]}],
+                    "batch4": {"tok_s": 308.0, "token_ids_per_prompt": [[1], [2], [3], [4]]},
+                }
+
+            class FakeEngine:
+                def __init__(self, cfg, backend, *, baseline_profiler_fn, evaluator_fn, **kwargs):
+                    self.cfg = cfg
+                    self.baseline_profiler_fn = baseline_profiler_fn
+                    self.evaluator_fn = evaluator_fn
+
+                def run(self):
+                    self.cfg.workspace_dir.mkdir(parents=True, exist_ok=True)
+                    self.baseline_profiler_fn()
+                    self.evaluator_fn(self.cfg.target_repo, self.cfg.workspace_dir, 1)
+                    return SimpleNamespace(series_metrics=[], to_dict=lambda: {"ok": True})
+
+            run_args = build_parser().parse_args(
+                [
+                    "run",
+                    "--target-repo", str(base_dir),
+                    "--deps-prefix", str(root / "deps"),
+                    "--model-path", "Qwen3-8B",
+                    "--edge-profile", str(ROOT / "edge" / "profiles" / "edge_cuda_pro6000_paged.env"),
+                    "--output-dir", str(root / "rlcr_ws"),
+                    "--device", "cuda",
+                    "--gpu-id", "2",
+                ]
+            )
+            with (
+                mock.patch("infinievo.cli.subprocess.check_output", side_effect=["deadbeef", "deadbeef", " M python/infinilm/llm/llm.py\n", ""]),
+                mock.patch("infinievo.cli.snapshot_native_binaries"),
+                mock.patch("infinievo.cli.wait_for_gpu_quiet", return_value=(True, 0)),
+                mock.patch("infinievo.cli.check_gpu_preflight_idle", return_value=(True, "idle")),
+                mock.patch("infinievo.cli.run_incremental_build", return_value=SimpleNamespace(ok=True, detail="ok", ldd_has_torch=False)),
+                mock.patch("infinievo.cli.verify_patch_roundtrip", return_value=(True, "ok")),
+                mock.patch("infinievo.cli._run_edge_probe_metrics", side_effect=fake_probe),
+                mock.patch("infinievo.cli.RLCREngine", FakeEngine),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                rc_run = cli_mod._cmd_run_rlcr(run_args)
+            self.assertEqual(rc_run, 0)
+            self.assertEqual(len(rlcr_calls), 2)
+            for call_kw in rlcr_calls:
+                self.assertEqual(call_kw["device"], "cuda")
+                self.assertEqual(call_kw["gpu_id"], 2)
+
+        # 5. deploy_and_verify.sh applies *_OVERRIDE hooks AFTER `source "$PROFILE"` and runs inner_repeats
+        sh_txt = (ROOT / "edge" / "deploy_and_verify.sh").read_text(encoding="utf-8")
+        src_pos = sh_txt.index('source "$PROFILE"')
+        for hook in ("EDGE_DEVICE_OVERRIDE", "EDGE_DTYPE_OVERRIDE", "EDGE_MAX_CACHE_LEN_OVERRIDE", "EDGE_REPEATS_OVERRIDE"):
+            self.assertGreater(sh_txt.index(hook), src_pos)
+        for tok in ("range(inner_repeats)", "statistics.median(", '"inner_repeats": inner_repeats'):
+            self.assertIn(tok, sh_txt)
+
+    def test_156_dashboard_falsy_zero_gates_passed_not_coerced_to_23(self):
+        """render_dashboard.py renders 0/24 (not 23/24) when an archive entry explicitly has gates_passed=0."""
+        import shutil
+        from scripts.render_dashboard import build_dashboard_html
+
+        with tempfile.TemporaryDirectory() as td:
+            sim_dir = pathlib.Path(td) / "zero_gates_v53"
+            shutil.copytree(ROOT / "records" / "v53_live_pro6000", sim_dir)
+            pa_fp = sim_dir / "pareto_archive.json"
+            pa = json.loads(pa_fp.read_text(encoding="utf-8"))
+            for ent in pa.get("entries") or []:
+                if not ent.get("promoted"):
+                    ent["gates_passed"] = 0
+                    ent["gates_total"] = 24
+            pa_fp.write_text(json.dumps(pa, indent=2), encoding="utf-8", newline="\n")
+            html_doc = build_dashboard_html(ROOT, run_dir=sim_dir)
+            self.assertIn("EVALUATED &amp; ROLLED BACK · 0/24", html_doc)
+            self.assertNotIn("EVALUATED &amp; ROLLED BACK · 23/24", html_doc)
+
 
 if __name__ == "__main__":
     unittest.main()

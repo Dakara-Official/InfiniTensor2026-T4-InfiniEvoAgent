@@ -1,9 +1,9 @@
 # Evolution Trajectory (`compare-series`)
 
-| Version | Round | Peak VRAM (MiB) | Cold Load (s) | Decode (tok/s) | Batch-4 (tok/s) | `L` | `T` | `M` | Composite `G` |
-| :--- | :-: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `v0_baseline` | 0 | 34660.0 | 2.392 | 77.74 | 306.60 | 1.0000 | 1.0000 | 1.0000 | **1.0000** |
-| `v1_round07` | 7 | 18532.0 | 2.384 | 78.56 | 309.76 | 1.0076 | 1.0105 | 1.3243 | **1.1047** |
+| Version | Round | Layer | Peak VRAM (MiB) | Cold Load (s) | Decode (tok/s) | Batch-4 (tok/s) | `L` | `T` | `M` | Composite `G` |
+| :--- | :-: | :-: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `v0_baseline` | 0 | `baseline` | 34660.0 | 2.392 | 77.74 | 306.60 | 1.0000 | 1.0000 | 1.0000 | **1.0000** |
+| `v1_round07` | 7 | `engine` | 18532.0 | 2.384 | 78.56 | 309.76 | 1.0076 | 1.0105 | 1.3243 | **1.1047** |
 
 ## Related InfiniWiki References
 

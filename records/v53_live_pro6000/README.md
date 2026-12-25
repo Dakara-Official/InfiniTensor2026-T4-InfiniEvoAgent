@@ -11,7 +11,7 @@ This directory archives the unmodified cryptographic evidence from our **100%-lo
 | **Batch-4 Throughput (tok/s)** | `306.60` | **`309.76`** | **`+1.03%`** |
 | **Latency (`TTFT` / `TPOT`, ms)** | `13.02 / 12.86` | **`12.91 / 12.73`** | **`L = 1.0076` (`L_runtime = 1.0084`)** |
 | **Cold Load Time (s)** | `2.392` | **`2.384`** | **`-0.33%`** |
-| **Composite Gain `G = (L·T·M)^(1/3)`** | `1.0000` | **`1.1047`** | **`+10.47%` (All-Time Track 4 Live Record)** |
+| **Composite Gain `G = (L·T·M)^(1/3)`** | `1.0000` | **`1.1047`** | **`+10.47%` (All-Time Track 4 Multi-Layer Record)** |
 | **3D Pareto Hypervolume (`HV`)** | `0.010000` | **`0.046885`** | **`+368.9%`** |
 | **Quality Oracle & Zero-Torch** | `6/6` bit-exact | **`6/6` bit-exact, `0` `libtorch`** | **`24/24` Mechanical Gates PASS + Isolated 27B `COMPLETE`** |
 

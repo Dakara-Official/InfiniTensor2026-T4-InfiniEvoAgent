@@ -256,8 +256,8 @@ def _load_diff_artifacts(
             continue  # Already shown as promoted cumulative diff
         ent = entry_by_round.get(rnd) or {}
         is_prom = bool(ent.get("promoted")) or (rnd in promoted_rounds)
-        gates_p = int(ent.get("gates_passed") or (24 if is_prom else 23))
-        gates_t = int(ent.get("gates_total") or 24)
+        gates_p = int(ent["gates_passed"]) if ent.get("gates_passed") is not None else (24 if is_prom else 0)
+        gates_t = int(ent["gates_total"]) if ent.get("gates_total") is not None else 24
         status_lbl = f"PROMOTED · {gates_p}/{gates_t} PASS" if is_prom else f"EVALUATED & ROLLED BACK · {gates_p}/{gates_t}"
         for blk in _parse_unified_diff_files(fp.read_text(encoding="utf-8", errors="replace")):
             prov = ev_info.get("edit_provenance_by_round", {}).get((rnd, blk["path"])) or {}

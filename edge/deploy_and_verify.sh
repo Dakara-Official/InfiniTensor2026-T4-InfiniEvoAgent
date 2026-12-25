@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Automated Edge Deployment & Verification Harness (v4.1 — honors all profile flags, supports EDGE_INHERIT_DEFAULTS=1, strict checks)
+# Automated Edge Deployment & Verification Harness (v5.3 — honors profile flags, CLI *_OVERRIDE hooks, inner_repeats median timing, EDGE_INHERIT_DEFAULTS=1, strict checks)
 # Usage:
 #   ./deploy_and_verify.sh --source-dir <evolved_infinilm> --prefix <install_prefix> \
 #                          --model-path <model_dir> --profile <profiles/edge_*.env> [--out-json <file>]
@@ -32,6 +32,10 @@ MODEL_PATH="${MODEL_PATH:?--model-path required}"
 PROFILE="${PROFILE:?--profile required}"
 [ -f "$PROFILE" ] || { echo "[deploy_and_verify] ERROR: profile not found: $PROFILE" >&2; exit 2; }
 source "$PROFILE"
+[ -n "${EDGE_DEVICE_OVERRIDE:-}" ] && EDGE_DEVICE="$EDGE_DEVICE_OVERRIDE"
+[ -n "${EDGE_DTYPE_OVERRIDE:-}" ] && EDGE_DTYPE="$EDGE_DTYPE_OVERRIDE"
+[ -n "${EDGE_MAX_CACHE_LEN_OVERRIDE:-}" ] && EDGE_MAX_CACHE_LEN="$EDGE_MAX_CACHE_LEN_OVERRIDE"
+EDGE_REPEATS="${EDGE_REPEATS_OVERRIDE:-${EDGE_REPEATS:-1}}"
 
 PY="${EDGE_PYTHON:-python3}"
 export OMP_NUM_THREADS="${EDGE_OMP_THREADS:-8}"
@@ -40,15 +44,16 @@ export INFINILM_CXX11_ABI=1
 export PYTHONPATH="$SOURCE_DIR/python"
 TL="$("$PY" -c 'import torch,os;print(os.path.dirname(torch.__file__)+"/lib")' 2>/dev/null || true)"
 export LD_LIBRARY_PATH="$SOURCE_DIR/python/infinilm/_lib:$PREFIX/lib${TL:+:$TL}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-[ "$EDGE_DEVICE" = "cpu" ] && export MACA_VISIBLE_DEVICES="" && export CUDA_VISIBLE_DEVICES=""
+[ "$EDGE_DEVICE" = "cpu" ] && export MACA_VISIBLE_DEVICES="" && export CUDA_VISIBLE_DEVICES="" && export ASCEND_RT_VISIBLE_DEVICES=""
 
 timeout "${TIMEOUT_SEC}" "$PY" - "$SOURCE_DIR" "$MODEL_PATH" "$EDGE_DEVICE" "$EDGE_DTYPE" \
   "${EDGE_CACHE_TYPE:-static}" "$EDGE_MAX_CACHE_LEN" "$EDGE_MAX_TOKENS" \
-  "${EDGE_ATTN_BACKEND:-default}" "${EDGE_ENABLE_GRAPH:-0}" "${EDGE_INHERIT_DEFAULTS:-0}" "${OUT_JSON:-}" <<'PY'
-import hashlib, json, os, re, subprocess, sys, threading, time
+  "${EDGE_ATTN_BACKEND:-default}" "${EDGE_ENABLE_GRAPH:-0}" "${EDGE_INHERIT_DEFAULTS:-0}" "${OUT_JSON:-}" "${EDGE_REPEATS:-1}" <<'PY'
+import hashlib, json, os, re, statistics, subprocess, sys, threading, time
 (source_dir, model_path, device, dtype, cache_type, max_cache, max_toks,
- attn_backend, enable_graph_s, inherit_defaults_s, out_json) = sys.argv[1:12]
+ attn_backend, enable_graph_s, inherit_defaults_s, out_json, repeats_s) = sys.argv[1:13]
 max_cache, max_toks = int(max_cache), int(max_toks)
+inner_repeats = max(1, int(repeats_s))
 enable_graph = str(enable_graph_s).strip().lower() in ("1", "true", "yes", "on")
 inherit_defaults = str(inherit_defaults_s).strip().lower() in ("1", "true", "yes", "on")
 pid = os.getpid()
@@ -178,51 +183,82 @@ try:
     for idx, p in enumerate(prompts[:2]):
         eng = llm.engine
         toks = list(eng.tokenize(p))
-        req = InferenceRequest(
-            request_id=f"edge-{idx}", prompt=p, prompt_token_ids=toks,
-            processed_inputs=None, mm_token_index_mappings=None, has_multimodal_inputs=False,
-            sampling_params=sp, eos_token_ids=eng.eos_token_ids,
-        )
-        eng.add_request(req)
-        ts = time.perf_counter()
-        tf = None
-        while not req.is_finished():
-            eng.step()
-            if tf is None and req.get_num_generated_tokens() > 0:
-                tf = time.perf_counter()
-        te = time.perf_counter()
-        c0 = req.to_request_output().outputs[0]
-        st_name = req.status.name if isinstance(req.status, RequestStatus) else str(req.status)
-        if st_name != "FINISHED" or not c0.token_ids:
-            all_finished = False
-        ttft = (tf - ts) * 1000.0 if tf else 0.0
-        dec_ms = (te - tf) * 1000.0 if tf else 0.0
-        n_out = len(c0.token_ids)
-        tpot = dec_ms / max(n_out - 1, 1) if n_out > 1 else 0.0
+        ttft_samples, tpot_samples, dec_samples = [], [], []
+        ref_ids = None
+        st_name = "UNKNOWN"
+        text_head = ""
+        for r_idx in range(inner_repeats):
+            req = InferenceRequest(
+                request_id=f"edge-{idx}-r{r_idx}", prompt=p, prompt_token_ids=toks,
+                processed_inputs=None, mm_token_index_mappings=None, has_multimodal_inputs=False,
+                sampling_params=sp, eos_token_ids=eng.eos_token_ids,
+            )
+            eng.add_request(req)
+            ts = time.perf_counter()
+            tf = None
+            while not req.is_finished():
+                eng.step()
+                if tf is None and req.get_num_generated_tokens() > 0:
+                    tf = time.perf_counter()
+            te = time.perf_counter()
+            c0 = req.to_request_output().outputs[0]
+            st_name = req.status.name if isinstance(req.status, RequestStatus) else str(req.status)
+            cur_ids = list(c0.token_ids)
+            if st_name != "FINISHED" or not cur_ids:
+                all_finished = False
+            if ref_ids is None:
+                ref_ids = cur_ids
+                text_head = c0.text[:100]
+            elif cur_ids != ref_ids:
+                all_finished = False
+            ttft = (tf - ts) * 1000.0 if tf else 0.0
+            dec_ms = (te - tf) * 1000.0 if tf else 0.0
+            n_out = len(cur_ids)
+            tpot = dec_ms / max(n_out - 1, 1) if n_out > 1 else 0.0
+            ttft_samples.append(ttft)
+            tpot_samples.append(tpot)
+            dec_samples.append(1000.0 / max(tpot, 1e-6) if tpot > 0 else 0.0)
+        med_ttft = statistics.median(ttft_samples)
+        med_tpot = statistics.median(tpot_samples)
+        med_dec = statistics.median(dec_samples)
         results.append({
             "prompt_idx": idx,
             "status": st_name,
             "in_toks": len(toks),
-            "out_toks": n_out,
-            "ttft_ms": round(ttft, 2),
-            "tpot_ms": round(tpot, 2),
-            "decode_tok_s": round(1000.0 / max(tpot, 1e-6), 2) if tpot > 0 else 0.0,
-            "token_ids": list(c0.token_ids),
-            "text_head": c0.text[:100],
+            "out_toks": len(ref_ids or []),
+            "repeats": inner_repeats,
+            "ttft_ms": round(med_ttft, 2),
+            "tpot_ms": round(med_tpot, 2),
+            "decode_tok_s": round(med_dec, 2),
+            "token_ids": list(ref_ids or []),
+            "text_head": text_head,
         })
 
-    tb0 = time.perf_counter()
-    batch_outs = llm.generate(prompts, sampling_params=sp, use_tqdm=False)
-    tb1 = time.perf_counter()
-    batch_ids = [list(o.outputs[0].token_ids) if o.outputs else [] for o in batch_outs]
-    if len(batch_ids) != len(prompts) or any(len(x) < 1 for x in batch_ids):
-        all_finished = False
+    b4_total_samples, b4_toks_s_samples = [], []
+    ref_batch_ids = None
+    for _ in range(inner_repeats):
+        tb0 = time.perf_counter()
+        batch_outs = llm.generate(prompts, sampling_params=sp, use_tqdm=False)
+        tb1 = time.perf_counter()
+        cur_batch_ids = [list(o.outputs[0].token_ids) if o.outputs else [] for o in batch_outs]
+        if len(cur_batch_ids) != len(prompts) or any(len(x) < 1 for x in cur_batch_ids):
+            all_finished = False
+        if ref_batch_ids is None:
+            ref_batch_ids = cur_batch_ids
+        elif cur_batch_ids != ref_batch_ids:
+            all_finished = False
+        b_toks = sum(len(x) for x in cur_batch_ids)
+        dt_b = max(tb1 - tb0, 1e-6)
+        b4_total_samples.append(dt_b)
+        b4_toks_s_samples.append(b_toks / dt_b)
+    batch_ids = ref_batch_ids or []
     batch_toks = sum(len(x) for x in batch_ids)
     batch4 = {
         "n_prompts": len(prompts),
+        "repeats": inner_repeats,
         "out_toks": batch_toks,
-        "total_s": round(tb1 - tb0, 4),
-        "tok_s": round(batch_toks / max(tb1 - tb0, 1e-6), 2),
+        "total_s": round(statistics.median(b4_total_samples), 4),
+        "tok_s": round(statistics.median(b4_toks_s_samples), 2),
         "token_ids_per_prompt": batch_ids,
     }
 
@@ -248,6 +284,7 @@ report = {
     "dtype": dtype,
     "cache_type": cache_type,
     "max_cache_len": max_cache,
+    "inner_repeats": inner_repeats,
     "inherit_defaults": inherit_defaults,
     "observed_engine_config": obs_cfg,
     "load_s": load_s,
