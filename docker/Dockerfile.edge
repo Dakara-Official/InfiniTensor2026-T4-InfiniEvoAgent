@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# RSIBench-Infra OCI Image-Layer Packaging for Evolved Edge InfiniLM (InfiniEvoAgent v5.3)
+# RSIBench-Infra OCI Image-Layer Packaging for Evolved Edge InfiniLM (InfiniEvoAgent v5.4)
 ARG BASE_IMAGE=ubuntu:24.04
 FROM ${BASE_IMAGE} AS edge-runtime
 
@@ -10,8 +10,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     INFINIEVO_LOCAL_ONLY=1 \
     EDGE_BACKEND=${BACKEND}
 
-LABEL org.opencontainers.image.title="InfiniEvoAgent v5.3 Evolved Edge InfiniLM" \
-      org.opencontainers.image.version="5.3.0" \
+LABEL org.opencontainers.image.title="InfiniEvoAgent v5.4 Evolved Edge InfiniLM" \
+      org.opencontainers.image.version="5.4.0" \
       org.opencontainers.image.description="RSIBench-Infra reproducible OCI edge runtime layer" \
       io.infinievo.baseline_commit="${INFINILM_BASE_REV}"
 

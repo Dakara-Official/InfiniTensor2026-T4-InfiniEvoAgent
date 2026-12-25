@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# KDA-style modular skill installer & schema verifier for InfiniEvoAgent v5.3
+# KDA-style modular skill installer & schema verifier for InfiniEvoAgent v5.4
 # Usage: bash scripts/install_skills.sh [--target-dir <agent_skills_dir>]
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

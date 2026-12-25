@@ -1,4 +1,4 @@
-"""Unit & integration test suite for InfiniEvoAgent v5.3/v5.4 upgrades (tests 119-159).
+"""Unit & integration test suite for InfiniEvoAgent v5.3/v5.4 upgrades (tests 119-160).
 
 Covers:
   - Compact `line_range` edit mode (anchor guard, bounds check, max_hunk_lines cap, atomic rollback)
@@ -1679,6 +1679,56 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         r11_24g = [r for r in conf["checks"] if r["profile"] == "nvidia_bf16_v54_r11_16blk" and r["tier"] == "24GB"][0]
         self.assertTrue(r11_24g["passed"])
         self.assertAlmostEqual(r11_24g["headroom_mib"], 6543.2, places=1)
+
+    def test_160_v54_compounding_dashboard_conformance_and_multistep_diffs(self):
+        """Committed records/v54_live_pro6000/dashboard.html matches render_dashboard.py, has 3 XML-valid SVGs, compounding diffs, run conformance, and tamper alert."""
+        import re
+        import shutil
+        import xml.etree.ElementTree as ET
+        from scripts.render_dashboard import build_dashboard_html
+
+        live = ROOT / "records" / "v54_live_pro6000"
+        rendered = build_dashboard_html(ROOT, run_dir=live)
+        committed = (live / "dashboard.html").read_text(encoding="utf-8")
+        self.assertEqual(committed, rendered)
+
+        low = committed.lower()
+        self.assertNotIn("<script src=", low)
+        self.assertNotIn("<link ", low)
+        self.assertNotIn("https://", low)
+        svgs = re.findall(r"<svg\b.*?</svg>", committed, flags=re.DOTALL)
+        self.assertEqual(len(svgs), 3)
+        for svg_txt in svgs:
+            ET.fromstring(svg_txt)
+        for token in (
+            "InfiniEvoAgent v5.4",
+            "SHA-256 CHAIN VERIFIED",
+            "113 Events",
+            "G = 1.1208",
+            "HV = 0.053445",
+            "3/3 Layers · 2 Promoted",
+            "CUMULATIVE PROMOTED (R03+R11) · 24/24 PASS",
+            "PROMOTED STEP R11 · 24/24 PASS",
+            "nvidia_bf16_v54_r11_16blk",
+            "+6543.2",
+            "csrc/cache/kv_cache.cpp",
+            "csrc/layers/linear/base_linear.cpp",
+            "csrc/layers/quantization/w4_marlin_adapter.cpp",
+            "EVALUATED &amp; ROLLED BACK · 12/24",
+            "xmake.lua",
+            "emp_v54_live_pro6000",
+        ):
+            self.assertIn(token, committed)
+
+        # Verify 1-byte ledger tamper flips cryptographic badge RED on v5.4 dashboard
+        with tempfile.TemporaryDirectory() as td:
+            bad_dir = pathlib.Path(td) / "tampered_v54"
+            shutil.copytree(live, bad_dir)
+            evp = bad_dir / "events.jsonl"
+            evp.write_text(evp.read_text(encoding="utf-8").replace("PROMOTED", "FORGED", 1), encoding="utf-8", newline="\n")
+            bad_doc = build_dashboard_html(ROOT, run_dir=bad_dir)
+            self.assertIn("SHA-256 CHAIN VERIFICATION FAILED", bad_doc)
+            self.assertNotIn("SHA-256 CHAIN VERIFIED", bad_doc)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Automated Edge Deployment & Verification Harness (v5.3 — honors profile flags, CLI *_OVERRIDE hooks, inner_repeats median timing, EDGE_INHERIT_DEFAULTS=1, strict checks)
+# Automated Edge Deployment & Verification Harness (v5.4 — honors profile flags, CLI *_OVERRIDE hooks, inner_repeats median timing, EDGE_INHERIT_DEFAULTS=1, strict checks)
 # Usage:
 #   ./deploy_and_verify.sh --source-dir <evolved_infinilm> --prefix <install_prefix> \
 #                          --model-path <model_dir> --profile <profiles/edge_*.env> [--out-json <file>]

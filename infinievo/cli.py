@@ -1,4 +1,4 @@
-"""Unified CLI for InfiniEvoAgent v5.3 (`python3 -m infinievo <subcommand>`)."""
+"""Unified CLI for InfiniEvoAgent v5.4 (`python3 -m infinievo <subcommand>`)."""
 from __future__ import annotations
 
 import argparse

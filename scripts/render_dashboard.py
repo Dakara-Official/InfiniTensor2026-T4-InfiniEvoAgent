@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive Self-Contained Offline HTML Evolution Dashboard Generator (InfiniEvoAgent v5.3).
+"""Interactive Self-Contained Offline HTML Evolution Dashboard Generator (InfiniEvoAgent v5.4).
 
 Pure Python >=3.10 stdlib with ZERO external CDN/JS/CSS dependencies:
 reads verified repository JSON/JSONL/diff artifacts and renders a standalone HTML
@@ -225,10 +225,27 @@ def _load_diff_artifacts(
         if rnd > 0 and ent.get("promoted"):
             promoted_rounds.add(rnd)
     latest_promoted_round = max(promoted_rounds) if promoted_rounds else None
+    sorted_prom = sorted(promoted_rounds)
+    is_compounding = len(sorted_prom) >= 2
 
     # 1. Promoted cumulative patch (direct or OCI-pinned canonical deduplicated copy)
     patch_fp, canon_note = _resolve_canonical_promoted_patch(root, live_dir)
     if patch_fp is not None:
+        comp_modes: list[str] = []
+        comp_steps: list[str] = []
+        for pr in sorted_prom:
+            ms = ev_info.get("round_edit_modes", {}).get(pr) or ["search_replace"]
+            for m in ms:
+                if m not in comp_modes:
+                    comp_modes.append(m)
+            comp_steps.append(f"R{pr:02d} ({'/'.join(ms)})")
+        if is_compounding:
+            cum_label = f"CUMULATIVE PROMOTED ({'+'.join(f'R{r:02d}' for r in sorted_prom)}) · 24/24 PASS"
+            cum_note = f"Compounded across {' → '.join(comp_steps)}" + (f" · {canon_note}" if canon_note else "")
+        else:
+            cum_label = "PROMOTED · 24/24 PASS"
+            cum_note = canon_note
+
         for blk in _parse_unified_diff_files(patch_fp.read_text(encoding="utf-8", errors="replace")):
             prov = (
                 ev_info.get("edit_provenance_by_round", {}).get((latest_promoted_round, blk["path"]))
@@ -237,28 +254,33 @@ def _load_diff_artifacts(
             )
             blk["scope"] = "promoted"
             blk["promoted"] = True
-            blk["status_label"] = "PROMOTED · 24/24 PASS"
+            blk["status_label"] = cum_label
             blk["round"] = prov.get("round") or latest_promoted_round
-            blk["mode"] = prov.get("mode") or "search_replace"
+            blk["mode"] = " + ".join(comp_modes) if (is_compounding and comp_modes) else (prov.get("mode") or "search_replace")
             blk["before_sha256"] = prov.get("before_sha256", "")
             blk["after_sha256"] = prov.get("after_sha256", "")
-            blk["note"] = canon_note
+            blk["note"] = cum_note
             items.append(blk)
 
-    # 2. Per-round evaluated diffs (e.g., Layer-2 kernel C++ kv_cache.hpp & Layer-3 build_runtime xmake.lua)
+    # 2. Per-round diffs (evaluated C++/build/engine diffs, PLUS individual step diffs on multi-step compounding runs)
     round_diffs = sorted((live_dir / "diffs").glob("round_*.diff")) if (live_dir / "diffs").is_dir() else []
     if not round_diffs:
         round_diffs = sorted(live_dir.glob("round_*/candidate.diff"))
     for fp in round_diffs:
         m_rnd = re.search(r"round_(\d+)", fp.stem if fp.parent.name == "diffs" else fp.parent.name)
         rnd = int(m_rnd.group(1)) if m_rnd else 0
-        if rnd in promoted_rounds and patch_fp is not None:
-            continue  # Already shown as promoted cumulative diff
+        if rnd in promoted_rounds and patch_fp is not None and not is_compounding:
+            continue  # Single-promotion run: identical patch already shown above
         ent = entry_by_round.get(rnd) or {}
         is_prom = bool(ent.get("promoted")) or (rnd in promoted_rounds)
         gates_p = int(ent["gates_passed"]) if ent.get("gates_passed") is not None else (24 if is_prom else 0)
         gates_t = int(ent["gates_total"]) if ent.get("gates_total") is not None else 24
-        status_lbl = f"PROMOTED · {gates_p}/{gates_t} PASS" if is_prom else f"EVALUATED & ROLLED BACK · {gates_p}/{gates_t}"
+        if is_prom and is_compounding:
+            status_lbl = f"PROMOTED STEP R{rnd:02d} · {gates_p}/{gates_t} PASS"
+        elif is_prom:
+            status_lbl = f"PROMOTED · {gates_p}/{gates_t} PASS"
+        else:
+            status_lbl = f"EVALUATED & ROLLED BACK · {gates_p}/{gates_t}"
         for blk in _parse_unified_diff_files(fp.read_text(encoding="utf-8", errors="replace")):
             prov = ev_info.get("edit_provenance_by_round", {}).get((rnd, blk["path"])) or {}
             blk["scope"] = f"round_{rnd:02d}"
@@ -519,6 +541,20 @@ def _svg_pareto_frontier_chart(pareto: dict[str, Any]) -> str:
             fline = " ".join(f"{sx(spd):.1f},{sy(meff):.1f}" for spd, meff in f_2d)
             parts.append(f"<polyline fill='none' stroke='#34d399' stroke-width='2.5' points='{fline}'/>")
 
+    # Multi-generation compounding trajectory line across promoted lineage (e.g., v0 -> round_03 -> round_11)
+    prom_lineage = sorted(
+        (e for e in entries if bool(e.get("promoted", False))),
+        key=lambda e: int(e.get("round_idx") or 0),
+    )
+    if len(prom_lineage) >= 2:
+        c_pts = " ".join(
+            f"{sx(float(e.get('speedup') or 1.0)):.1f},{sy(float(e.get('vram_efficiency') or 1.0)):.1f}"
+            for e in prom_lineage
+        )
+        parts.append(
+            f"<polyline fill='none' stroke='#38bdf8' stroke-width='2.2' stroke-dasharray='5,3' stroke-opacity='0.85' points='{c_pts}'/>"
+        )
+
     for e in entries:
         eid = str(e.get("entry_id") or "")
         rnd = int(e.get("round_idx") or 0)
@@ -687,7 +723,11 @@ def build_dashboard_html(
     ab_c550 = json.loads((root / "records" / "ab_metax_c550.json").read_text(encoding="utf-8"))
     ab_nv = json.loads((root / "records" / "ab_nvidia_pro6000.json").read_text(encoding="utf-8"))
     w4 = json.loads((root / "records" / "w4_qwen35_readiness.json").read_text(encoding="utf-8"))
-    conf = evaluate_edge_conformance(default_repo_conformance_profiles(root))
+    run_conf_fp = live_dir / "conformance" / "conformance_report.json"
+    if run_conf_fp.is_file():
+        conf = json.loads(run_conf_fp.read_text(encoding="utf-8"))
+    else:
+        conf = evaluate_edge_conformance(default_repo_conformance_profiles(root))
 
     ev_info = _parse_events_telemetry(live_dir)
     series = run_sum.get("series_metrics") or []

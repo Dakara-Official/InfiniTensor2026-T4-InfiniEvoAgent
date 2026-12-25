@@ -1,7 +1,7 @@
 ---
 name: edge-autotuner
-description: Stage-3 automated shape/batch/VRAM-budget dispatcher, 24GB/16GB/12GB conformance suite, and edge .env profile synthesizer for InfiniEvoAgent v5.3.
-version: 5.3.0
+description: Stage-3 automated shape/batch/VRAM-budget dispatcher, 24GB/16GB/12GB conformance suite, and edge .env profile synthesizer for InfiniEvoAgent v5.4.
+version: 5.4.0
 ---
 
 # Edge Autotuner & VRAM Conformance Skill (Stage-3 Pipeline)

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Self-Contained Live 100%-Local 27B Multi-Layer (Engine + C++/CUDA Kernel + Build) RLCR Campaign (v5.3)
+# Self-Contained Live 100%-Local 27B Multi-Layer (Engine + C++/CUDA Kernel + Build) RLCR Campaign (v5.4)
 # Executes unattended on single-GPU NVIDIA CUDA hosts (auto-detects A100-SXM4-80GB sm_80 or
 # RTX PRO 6000 Blackwell sm_120) with ZERO external APIs:
 #   1. Auto-detects GPU compute capability & VRAM to size local zero-Torch 27B host KV pool safely
 #   2. Starts local zero-Torch QuantTrio/Qwen3.5-27B-AWQ (or Qwen3.8-27B W4) on http://127.0.0.1:8120
-#   3. Runs InfiniEvoAgent v5.3 Humanize RLCR across engine,kernel,build_runtime layers with
+#   3. Runs InfiniEvoAgent v5.4 Humanize RLCR across engine,kernel,build_runtime layers with
 #      line_range/unified_diff C++ editor, lexer delimiter gate, truncation recovery,
 #      3D Pareto UCB1 archive, 24 deterministic gates, and isolated 27B Reviewer
 #   4. Verifies SHA-256 EventLedger, distills L3 empirical InfiniWiki card, runs 24GB/16GB/12GB

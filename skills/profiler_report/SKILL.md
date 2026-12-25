@@ -1,7 +1,7 @@
 ---
 name: profiler-report
 description: Chip-agnostic profiling adapters (CUDA, MetaX, Ascend, CPU) with InfiniWiki bidirectional auto-linking and compare-series trajectory rendering.
-version: 5.3.0
+version: 5.4.0
 ---
 
 # Profiler Report Skill (Modeled on NVlabs/kda `ncu-report-skill`)

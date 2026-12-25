@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# InfiniEvoAgent v5.3 install.sh — pure-Python verification, KDA skill validation & target InfiniLM check
+# InfiniEvoAgent v5.4 install.sh — pure-Python verification, KDA skill validation & target InfiniLM check
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
@@ -13,7 +13,7 @@ echo "=== [install.sh] Verifying Python AST across infinievo/ and skills/ ==="
 echo "=== [install.sh] Validating KDA modular skills ==="
 bash "$HERE/install_skills.sh"
 
-echo "=== [install.sh] Running InfiniEvoAgent v5.3 test suite (-W error::ResourceWarning) ==="
+echo "=== [install.sh] Running InfiniEvoAgent v5.4 test suite (-W error::ResourceWarning) ==="
 PYTHONPATH="$ROOT" "$PY" -B -W error::ResourceWarning -m unittest discover -s "$ROOT/tests" -v
 
 echo "=== [install.sh] COMPLETE ==="

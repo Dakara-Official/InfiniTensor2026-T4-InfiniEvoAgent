@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command live Humanize RLCR runner for InfiniEvoAgent v5.3 (CUDA / MetaX / CPU)
+# One-command live Humanize RLCR runner for InfiniEvoAgent v5.4 (CUDA / MetaX / CPU)
 # All Builder & Reviewer calls route 100% to local InfiniLM on 127.0.0.1.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
