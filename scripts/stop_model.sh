@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# InfiniEvoAgent v4.7.0 stop_model.sh — verify process identity, terminate PGID, and confirm full release
+# InfiniEvoAgent v5.3 stop_model.sh — verify process identity, terminate PGID, and confirm full release
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_DIR="${MODEL_LOG_DIR:-$HERE/runtime}"

@@ -1,4 +1,4 @@
-"""Unified CLI for InfiniEvoAgent v5.0 (`python3 -m infinievo <subcommand>`)."""
+"""Unified CLI for InfiniEvoAgent v5.3 (`python3 -m infinievo <subcommand>`)."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,7 @@ from .rsibench.cleanroom import (
     check_gpu_preflight_idle,
     compute_composite_gains,
     restore_native_snapshot,
+    run_interleaved_verify_ab,
     snapshot_native_binaries,
     verify_patch_roundtrip,
     wait_for_gpu_quiet,
@@ -28,6 +29,52 @@ def _cmd_verify_chain(args: argparse.Namespace) -> int:
     ok, n_events, head = verify_hash_chain(args.run_dir)
     print(json.dumps({"ok": ok, "events": n_events, "head": head, "run_dir": str(args.run_dir)}))
     return 0 if ok else 2
+
+
+def _cmd_verify_ab(args: argparse.Namespace) -> int:
+    repo_root = pathlib.Path(__file__).resolve().parent.parent
+    edge_script = repo_root / "edge" / "deploy_and_verify.sh"
+    if args.edge_profile:
+        profile_env = pathlib.Path(args.edge_profile).resolve()
+    else:
+        default_profiles = {
+            "metax": repo_root / "edge" / "profiles" / "edge_c550_lowvram.env",
+            "cuda": repo_root / "edge" / "profiles" / "edge_cuda_pro6000_paged.env",
+            "ascend": repo_root / "edge" / "profiles" / "edge_ascend_npu.env",
+            "cpu": repo_root / "edge" / "profiles" / "edge_cpu_lowmem.env",
+        }
+        profile_env = default_profiles[args.device]
+    deps_prefix = pathlib.Path(args.deps_prefix).resolve()
+
+    def _probe(repo: pathlib.Path, out_fp: pathlib.Path, _pair_idx: int, _side: str) -> dict[str, Any]:
+        return _run_edge_probe_metrics(
+            target_repo=repo,
+            deps_prefix=deps_prefix,
+            model_path=args.model_path,
+            profile_env=profile_env,
+            out_json=out_fp,
+            edge_script=edge_script,
+            inherit_defaults=True,
+        )
+
+    res = run_interleaved_verify_ab(
+        baseline_repo=args.baseline_repo,
+        evolved_repo=args.evolved_repo,
+        deps_prefix=deps_prefix,
+        model_path=args.model_path,
+        device=args.device,
+        dtype=args.dtype,
+        gpu_id=args.gpu_id,
+        max_cache_len=args.max_cache_len,
+        pairs=args.pairs,
+        repeats=args.repeats,
+        out_json=args.out_json,
+        probe_fn=_probe,
+        extract_fn=_extract_metrics_from_edge_report,
+        parity_fn=_tokens_match,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res.get("oracle_all_pass") else 2
 
 
 def _cmd_wiki(args: argparse.Namespace) -> int:
@@ -282,6 +329,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_vc = sub.add_parser("verify-chain", help="Verify cryptographic SHA-256 EventLedger / trajectory hash chain")
     p_vc.add_argument("--run-dir", required=True, help="Directory or JSONL file to verify")
     p_vc.set_defaults(func=_cmd_verify_chain)
+
+    p_ab = sub.add_parser("verify-ab", help="Run interleaved clean-room AB/BA isolated verification with exact sign tests")
+    p_ab.add_argument("--baseline-repo", required=True)
+    p_ab.add_argument("--evolved-repo", required=True)
+    p_ab.add_argument("--deps-prefix", required=True)
+    p_ab.add_argument("--model-path", required=True)
+    p_ab.add_argument("--device", default="cuda", choices=("cuda", "metax", "ascend", "cpu"))
+    p_ab.add_argument("--dtype", default="bfloat16")
+    p_ab.add_argument("--gpu-id", type=int, default=0)
+    p_ab.add_argument("--max-cache-len", type=int, default=2048)
+    p_ab.add_argument("--pairs", type=int, default=8)
+    p_ab.add_argument("--repeats", type=int, default=4)
+    p_ab.add_argument("--edge-profile", default="")
+    p_ab.add_argument("--out-json", required=True)
+    p_ab.set_defaults(func=_cmd_verify_ab)
 
     p_run = sub.add_parser("run", help="Execute 3-stage Humanize RLCR evolution loop over local InfiniLM")
     p_run.add_argument("--target-repo", required=True)

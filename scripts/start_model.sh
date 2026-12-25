@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# InfiniEvoAgent v4.7.0 start_model.sh — launch immutable self-deployed InfiniLM host serving engine (loopback only)
+# InfiniEvoAgent v5.3 start_model.sh — launch immutable self-deployed InfiniLM host serving engine (loopback only)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -f "$HERE/env.sh" ] && source "$HERE/env.sh"

@@ -486,8 +486,8 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         self.assertEqual(args.max_hunk_lines, 120)
 
     def test_134_multilayer_script_passes_v53_kernel_budget_flags(self):
-        txt = (ROOT / "scripts" / "run_v51_multilayer_pro6000.sh").read_text(encoding="utf-8")
-        for tok in ("--builder-max-tokens", "--kernel-max-tokens", "--max-hunk-lines", "KERNEL_MAX_TOKENS", "--patch"):
+        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        for tok in ("--builder-max-tokens", "--kernel-max-tokens", "--max-hunk-lines", "KERNEL_MAX_TOKENS", "--patch", "[v53-campaign]"):
             self.assertIn(tok, txt)
 
     def test_135_mechanical_layer_attribution_blocks_false_kernel_claim_on_python_edit(self):
@@ -1092,6 +1092,181 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         self.assertEqual(oci["annotations"]["io.infinievo.version"], "5.3.0")
         canon_patch_sha = hashlib.sha256((ROOT / "records" / "v5_live_pro6000" / "cumulative.patch").read_bytes()).hexdigest()
         self.assertEqual(oci["annotations"]["io.infinievo.patch_sha256"], canon_patch_sha)
+
+    def test_148_acyclic_imports_any_module_standalone(self):
+        """Every infinievo/ and skills/ module imports cleanly in a fresh interpreter (strict acyclic DAG)."""
+        import os
+
+        env = os.environ.copy()
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        env["PYTHONPATH"] = str(ROOT)
+        modules = (
+            "infinievo.rsibench.cleanroom",
+            "infinievo.rsibench.pareto_archive",
+            "infinievo.rsibench.action_space",
+            "infinievo.humanize.contract",
+            "infinievo.humanize.rlcr_loop",
+            "infinievo.cli",
+            "skills.infini_wiki.distill",
+            "skills.edge_autotuner.conformance",
+        )
+        for mod in modules:
+            proc = subprocess.run(
+                [sys.executable, "-B", "-c", f"import {mod}"],
+                cwd=str(ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            self.assertEqual(proc.returncode, 0, f"Circular/broken standalone import for {mod}: {proc.stderr}")
+
+    def test_149_cli_verify_ab_interleaved_and_sign_test(self):
+        """run_interleaved_verify_ab alternates AB/BA order, computes exact sign tests, and CLI parser accepts script flags."""
+        from infinievo.rsibench.cleanroom import run_interleaved_verify_ab
+
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "verify-ab",
+                "--baseline-repo", "/tmp/b",
+                "--evolved-repo", "/tmp/e",
+                "--deps-prefix", "/tmp/d",
+                "--model-path", "/tmp/m",
+                "--device", "cuda",
+                "--dtype", "bfloat16",
+                "--gpu-id", "0",
+                "--max-cache-len", "2048",
+                "--pairs", "8",
+                "--repeats", "4",
+                "--out-json", "/tmp/out.json",
+            ]
+        )
+        self.assertEqual(args.pairs, 8)
+        self.assertEqual(args.repeats, 4)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            orders: list[tuple[int, str]] = []
+            bm = {
+                "load_s": 2.40, "ttft_short_ms": 13.0, "ttft_long_ms": 13.0,
+                "tpot_short_ms": 12.9, "tpot_long_ms": 12.9, "prefill_long_tok_s": 305.0,
+                "decode_short_tok_s": 77.5, "decode_long_tok_s": 77.5, "seq4_tok_s": 305.0,
+                "peak_vram_mib": 34660.0, "peak_rss_mib": 4450.0, "steady_rss_mib": 1150.0,
+            }
+            em = dict(bm, peak_vram_mib=18532.0, decode_short_tok_s=78.6, decode_long_tok_s=78.6, seq4_tok_s=310.0)
+            out_fp = root / "ab_out.json"
+            res = run_interleaved_verify_ab(
+                baseline_repo=root,
+                evolved_repo=root,
+                deps_prefix=root,
+                model_path="Qwen3-8B",
+                device="cpu",
+                pairs=4,
+                repeats=2,
+                out_json=out_fp,
+                probe_fn=lambda r, o, i, s: (orders.append((i, s)) or {"ok": True, "metrics": (bm if s == "baseline" else em)}),
+            )
+            self.assertEqual(
+                orders,
+                [(0, "baseline"), (0, "evolved"), (1, "evolved"), (1, "baseline"), (2, "baseline"), (2, "evolved"), (3, "evolved"), (3, "baseline")],
+            )
+            self.assertTrue(res["oracle_all_pass"])
+            self.assertEqual(res["paired_sign_tests"]["G"]["wins"], 4)
+            self.assertTrue(out_fp.is_file())
+
+    def test_150_dashboard_v53_multilayer_diffs_sha256_badge_and_tamper_alert(self):
+        """render_dashboard.py showcases 3-layer diffs, XML-valid SVGs, live SHA-256 badge, and tamper detection."""
+        import re
+        import shutil
+        import xml.etree.ElementTree as ET
+        from scripts.render_dashboard import build_dashboard_html
+
+        doc = build_dashboard_html(ROOT, run_dir=ROOT / "records" / "v53_live_pro6000")
+        low = doc.lower()
+        self.assertNotIn("<script src=", low)
+        self.assertNotIn("<link ", low)
+        self.assertNotIn("https://", low)
+        svgs = re.findall(r"<svg\b.*?</svg>", doc, flags=re.DOTALL)
+        self.assertEqual(len(svgs), 3)
+        for svg_txt in svgs:
+            ET.fromstring(svg_txt)
+        for token in (
+            "InfiniEvoAgent v5.3",
+            "SHA-256 CHAIN VERIFIED",
+            "76 Events",
+            "G = 1.1047",
+            "HV = 0.046885",
+            "3/3 Layers",
+            "csrc/cache/kv_cache.hpp",
+            "xmake.lua",
+            "engine_config.py",
+            "Dual-Vendor Clean-Room 8-Pair A/B Proof",
+            "emp_v53_live_pro6000",
+        ):
+            self.assertIn(token, doc)
+
+        # Verify 1-byte ledger tamper flips cryptographic badge RED
+        with tempfile.TemporaryDirectory() as td:
+            bad_dir = pathlib.Path(td) / "tampered_v53"
+            shutil.copytree(ROOT / "records" / "v53_live_pro6000", bad_dir)
+            evp = bad_dir / "events.jsonl"
+            evp.write_text(evp.read_text(encoding="utf-8").replace("PROMOTED", "FORGED", 1), encoding="utf-8", newline="\n")
+            bad_doc = build_dashboard_html(ROOT, run_dir=bad_dir)
+            self.assertIn("SHA-256 CHAIN VERIFICATION FAILED", bad_doc)
+            self.assertNotIn("SHA-256 CHAIN VERIFIED", bad_doc)
+
+    def test_151_distill_v53_multilayer_pareto_and_throughput(self):
+        """distill_l3_card_from_run distills 3-layer coverage, exact 3D HV, and throughput without canned diffs."""
+        from skills.infini_wiki.distill import distill_l3_card_from_run
+
+        with tempfile.TemporaryDirectory() as td:
+            res = distill_l3_card_from_run(ROOT / "records" / "v53_live_pro6000", td)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["verified_events"], 76)
+            self.assertEqual(res["promoted_layers"], ["engine"])
+            self.assertEqual(set(res["visited_layers"]), {"engine=3", "kernel=1", "build_runtime=1"})
+            txt = pathlib.Path(res["card_path"]).read_text(encoding="utf-8")
+            self.assertIn("hypervolume=0.046885", txt)
+            self.assertIn("Batch-4", txt)
+            self.assertNotIn("num_blocks: int = 64", txt)
+
+    def test_152_compare_series_renders_layer_column_when_present(self):
+        """render_compare_series includes RSIBench Layer column when series entries carry layer metadata."""
+        from skills.profiler_report.report import render_compare_series
+
+        rs = json.loads((ROOT / "records" / "v53_live_pro6000" / "run_summary.json").read_text(encoding="utf-8"))
+        md = render_compare_series(rs["series_metrics"])
+        self.assertIn("| Layer |", md)
+        self.assertIn("`baseline`", md)
+        self.assertIn("`engine`", md)
+        self.assertIn("1.1047", md)
+
+    def test_153_v53_live_dashboard_html_verified_offline_zero_cdn(self):
+        """Committed records/v53_live_pro6000/dashboard.html is zero-CDN, XML-valid, and showcases all 3 layers."""
+        import re
+        import xml.etree.ElementTree as ET
+
+        dash = (ROOT / "records" / "v53_live_pro6000" / "dashboard.html").read_text(encoding="utf-8")
+        low = dash.lower()
+        self.assertNotIn("<script src=", low)
+        self.assertNotIn("<link ", low)
+        self.assertNotIn("https://", low)
+        svgs = re.findall(r"<svg\b.*?</svg>", dash, flags=re.DOTALL)
+        self.assertEqual(len(svgs), 3)
+        for svg_txt in svgs:
+            ET.fromstring(svg_txt)
+        for tok in ("G = 1.1047", "HV = 0.046885", "SHA-256 CHAIN VERIFIED", "csrc/cache/kv_cache.hpp", "xmake.lua"):
+            self.assertIn(tok, dash)
+
+    def test_154_reproduce_cleanroom_script_invokes_registered_cli_subcommand(self):
+        """scripts/reproduce_cleanroom_ab_and_edge.sh invokes registered `verify-ab` subcommand in infinievo CLI."""
+        txt = (ROOT / "scripts" / "reproduce_cleanroom_ab_and_edge.sh").read_text(encoding="utf-8")
+        self.assertIn("-m infinievo verify-ab", txt)
+        parser = build_parser()
+        # Confirm subcommand is genuinely registered (not dead v4.7 leftover)
+        sub_actions = [a for a in parser._actions if hasattr(a, "choices") and isinstance(a.choices, dict)]
+        self.assertTrue(any("verify-ab" in a.choices for a in sub_actions))
 
 
 if __name__ == "__main__":

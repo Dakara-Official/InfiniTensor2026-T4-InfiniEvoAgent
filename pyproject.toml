@@ -19,6 +19,7 @@ target-runtime = ["pybind11>=2.11", "transformers>=4.45", "safetensors>=0.4", "t
 infinievo = "infinievo.cli:main"
 infini-wiki = "skills.infini_wiki.wiki_cli:main"
 infini-prof = "skills.profiler_report.report:main"
+infini-tune = "skills.edge_autotuner.autotuner:main"
 
 [tool.setuptools.packages.find]
 include = ["infinievo*", "skills*"]

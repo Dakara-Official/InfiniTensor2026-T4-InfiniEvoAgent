@@ -2,7 +2,7 @@
 
 > Applicable clause: [`HONOR_CODE.md`](HONOR_CODE.md) Section 2, Case 2 ("External open-source code and related resources referenced", disclosed using all 6 mandatory fields per item).
 >
-> **Track 4 Problem #2 Anti-Cheat Declaration**: Every autonomous optimization run produced by `InfiniEvoAgent` routes 100% of Builder and Reviewer LLM calls exclusively to local self-hosted `InfiniLM` over loopback (`127.0.0.1` / `localhost` / `::1`), enforced by `infinievo/backend.py`, proxy/redirect stripping, `infinievo/_guard/sitecustomize.py`, and cryptographic SHA-256 hash-chained ledgers (`infinievo/humanize/ledger.py`, verified across both the live 27B PRO 6000 RLCR run [`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl) [`42` events, `231,536` local tokens, `408.55 s`] AND the `22/22` historical waves totaling `7,558` events, `2,559` local calls, `18,168,144` tokens, and `25,870.4 s` local compute in [`records/all_22_chains_summary.json`](records/all_22_chains_summary.json)). Neither `infinievo/` nor `skills/` contains any hardcoded winning target diffs, external cloud SDKs, or cloud API endpoints (enforced by `tests/test_v5_humanize_kda_rsibench.py::TestRSIBenchAndAntiCheat::test_70_rule1_authenticity_no_hardcoded_winning_diffs_or_cloud_apis`).
+> **Track 4 Problem #2 Anti-Cheat Declaration**: Every autonomous optimization run produced by `InfiniEvoAgent` routes 100% of Builder and Reviewer LLM calls exclusively to local self-hosted `InfiniLM` over loopback (`127.0.0.1` / `localhost` / `::1`), enforced by `infinievo/backend.py`, proxy/redirect stripping, `infinievo/_guard/sitecustomize.py`, and four unbroken cryptographic SHA-256 hash-chained ledgers (`infinievo/humanize/ledger.py`, verified across live 27B PRO 6000 RLCR runs [`records/v53_live_pro6000/events.jsonl`](records/v53_live_pro6000/events.jsonl) [`76` events, `458,419` local tokens, `886.89 s`], [`records/v52_live_pro6000/events.jsonl`](records/v52_live_pro6000/events.jsonl) [`27` events, `174,555` tokens], [`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl) [`42` events, `231,536` tokens] AND the `22/22` historical waves totaling `7,558` events, `2,559` local calls, `18,168,144` tokens, and `25,870.4 s` local compute in [`records/all_22_chains_summary.json`](records/all_22_chains_summary.json)). Neither `infinievo/` nor `skills/` contains any hardcoded winning target diffs, external cloud SDKs, or cloud API endpoints (enforced by `tests/test_v5_humanize_kda_rsibench.py::TestRSIBenchAndAntiCheat::test_70_rule1_authenticity_no_hardcoded_winning_diffs_or_cloud_apis`).
 
 ---
 
@@ -17,7 +17,7 @@
 4. **Team Modifications & Independent Contributions**:
    - Target evolution clone: modified **exclusively** by autonomous local `InfiniEvoAgent` runs (verified cumulative diffs archived at [`records/v5_live_pro6000/cumulative.patch`](records/v5_live_pro6000/cumulative.patch) and [`artifacts/final_cumulative.patch`](artifacts/final_cumulative.patch));
    - Host-server / Finals-readiness AWQ loader compatibility: to serve local zero-Torch `QuantTrio/Qwen3.5-27B-AWQ` as our 27B local Host Brain on NVIDIA Blackwell, our team developed a 7-file (`+81/-15`) `modules_to_not_convert` + `_remap_qwen3_5` host-engine patch transparently archived at [`artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch`](artifacts/deps_provenance/qwen35_awq_modules_to_not_convert.patch) (strictly isolated to the host server environment and never injected into `target_infinilm`);
-   - Outer `InfiniEvoAgent v5.3` control plane (`infinievo/`), modular skills (`skills/`), OCI edge suite (`docker/`, `edge/`), scripts (`scripts/`), and `140`-test verification suite (`tests/`) were independently developed by our team.
+   - Outer `InfiniEvoAgent v5.3` control plane (`infinievo/`), modular skills (`skills/`), OCI edge suite (`docker/`, `edge/`), scripts (`scripts/`), and `154`-test verification suite (`tests/`) were independently developed by our team.
 5. **License**: MIT (per `InfiniLM@3d46cab0` `pyproject.toml`)
 6. **Additional Notes**: Every evaluation/edge subprocess enforces `os.path.realpath(infinilm.__file__)` and `_infinilm.__file__` import isolation.
 
@@ -97,7 +97,7 @@
 ## 3. Local Model Weights & System Dependencies
 
 ### 10. QuantTrio/Qwen3.5-27B-AWQ, Qwen3-14B, Qwen3-8B, Qwen3-8B-AWQ & Qwen3.5-0.8B
-1. **Resource Name**: `QuantTrio/Qwen3.5-27B-AWQ` (27B local Host Brain for `v5.0` live PRO 6000 RLCR), `Qwen3-14B` (14B local Host Brain for MetaX C550 campaign), `Qwen3-8B`, `Qwen3-8B-AWQ`, `Qwen3.5-0.8B`
+1. **Resource Name**: `QuantTrio/Qwen3.5-27B-AWQ` (27B local Host Brain for `v5.0`/`v5.2`/`v5.3` live PRO 6000 RLCR), `Qwen3-14B` (14B local Host Brain for MetaX C550 campaign), `Qwen3-8B`, `Qwen3-8B-AWQ`, `Qwen3.5-0.8B`
 2. **Resource URL**: https://huggingface.co/QuantTrio/Qwen3.5-27B-AWQ , https://huggingface.co/Qwen/Qwen3-14B , https://huggingface.co/Qwen/Qwen3-8B , https://huggingface.co/Qwen/Qwen3-8B-AWQ , https://huggingface.co/Qwen/Qwen3.5-0.8B
 3. **Specific Content Referenced**: Read-only safetensors shards and tokenizer configurations used exclusively for local self-hosted `InfiniLM` serving and standardized target evaluation.
 4. **Team Modifications & Independent Contributions**: Zero weight modifications or fine-tuning; `Qwen3-14B` 16-file integrity manifest recorded in [`records/weights.sha256`](records/weights.sha256).
@@ -117,12 +117,12 @@
 ## 4. Development-Time AI Assistance Disclosure
 
 ### 12. Offline Development-Time Coding Assistant (Outer Framework & Docs Only)
-1. **Resource Name**: Google Gemini (offline development aid for outer `InfiniEvoAgent v5.0` architecture engineering, unit tests, build/OCI scripts, host AWQ compatibility debugging, and documentation)
+1. **Resource Name**: Google Gemini (offline development aid for outer `InfiniEvoAgent v5.0`–`v5.3` architecture engineering, unit tests, build/OCI scripts, host AWQ compatibility debugging, and documentation)
 2. **Resource URL**: https://deepmind.google/technologies/gemini/ (offline development aid only; **not** a runtime dependency)
 3. **Specific Content Referenced**:
    - Assisted with outer framework engineering (`infinievo/`, `skills/`, `docker/`, `scripts/`, `tests/`, `docs/`) and host-server AWQ `modules_to_not_convert` loader support;
    - **Strict Isolation Boundary**: Completely disabled and unreachable during evolution runtime (`infinievo/backend.py` + `infinievo/_guard/sitecustomize.py` enforce loopback-only `127.0.0.1`); **never** authored, injected, or hinted any optimization patch inside `target_infinilm`.
-4. **Team Modifications & Independent Contributions**: All outer code and scripts were reviewed, tested via `scripts/verify_repo.py` (`140/140` tests, `12/12` `bash -n`, `0` dead Wiki links), and validated live on MetaX C550, NVIDIA RTX PRO 6000, ARM64, and x86_64 hardware.
+4. **Team Modifications & Independent Contributions**: All outer code and scripts were reviewed, tested via `scripts/verify_repo.py` (`154/154` tests, `12/12` `bash -n`, `0` dead Wiki links), and validated live on MetaX C550, NVIDIA RTX PRO 6000, ARM64, and x86_64 hardware.
 5. **License**: N/A (development-time tool)
 6. **Additional Notes**: See [`docs/REPORT.md`](docs/REPORT.md) and `tests/test_v5_humanize_kda_rsibench.py::TestRSIBenchAndAntiCheat`.
 
@@ -132,8 +132,8 @@
 
 | Check Item | Verification Scope | Status | Reviewer | Date |
 | :--- | :--- | :---: | :---: | :---: |
-| 1. v5.3 Pure Source & 140 Tests | Run `python3 -B scripts/verify_repo.py` (`140/140` tests PASS, `24/24` gates verified, `0` duplicates, `SHA256SUMS.txt` `100%`) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-25 |
-| 2. Live 27B PRO 6000 RLCR Proofs | Verify [`records/v52_live_pro6000/events.jsonl`](records/v52_live_pro6000/events.jsonl) (`27` events `ok=true`, live Pareto/L3/dashboard) & [`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl) (`42` events `ok=true`, frozen `plan.json` `9c3ab999...`, `24/24` gates PASS) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-24 |
+| 1. v5.3 Pure Source & 154 Tests | Run `python3 -B scripts/verify_repo.py` & `pytest -q -W error` (`154/154` tests PASS, `24/24` gates verified, `0` duplicates, `SHA256SUMS.txt` `100%`) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-25 |
+| 2. Live 27B PRO 6000 RLCR Proofs | Verify [`records/v53_live_pro6000/events.jsonl`](records/v53_live_pro6000/events.jsonl) (`76` events `ok=true`, 3-layer `G=1.1047`, `HV=0.046885`, zero-CDN dashboard), [`records/v52_live_pro6000/events.jsonl`](records/v52_live_pro6000/events.jsonl) (`27` events `ok=true`), & [`records/v5_live_pro6000/events.jsonl`](records/v5_live_pro6000/events.jsonl) (`42` events `ok=true`) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-25 |
 | 3. KDA Skills & Wiki Integrity | Run `bash scripts/install_skills.sh` (`8/8` `L1`/`L2` cards, `0` dead links, zero canned diffs) | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |
 | 4. Dual-Vendor A/B & 4-Platform Edge | Verify `ab_metax_c550.json` (`G=1.0999`), `ab_nvidia_pro6000.json` (`G=1.0976`), `edge_verification_summary.json`, and `w4_qwen35_readiness.json` | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |
 | 5. Honor Code Execution | Confirm [`HONOR_CODE.md`](HONOR_CODE.md) verbatim preamble + team signature | [x] Verified | 河豚姥爷（费肖禹、李昆洋、张宏宇） | 2026-12-23 |

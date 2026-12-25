@@ -13,12 +13,15 @@ Provides:
 """
 from __future__ import annotations
 
+import json
 import math
 import pathlib
 import shutil
+import statistics
 import subprocess
 import tempfile
-from typing import Any
+import time
+from typing import Any, Callable
 
 DEFAULT_ORACLE_PROMPTS: tuple[dict[str, Any], ...] = (
     {"id": "short_kv", "max_tokens": 32, "prompt": "Explain KV cache memory usage on edge devices in two sentences."},
@@ -249,3 +252,121 @@ def verify_patch_roundtrip(repo_dir: str | pathlib.Path, baseline_rev: str, patc
             return True, f"git apply --check PASS on {baseline_rev[:10]}"
         except subprocess.CalledProcessError as exc:
             return False, f"git apply --check failed (rc={exc.returncode})"
+
+
+def _median_metrics(trials: list[dict[str, float]]) -> dict[str, float]:
+    keys = sorted({k for t in trials for k in t.keys()})
+    return {
+        k: round(float(statistics.median([float(t[k]) for t in trials if k in t])), 4)
+        for k in keys
+    }
+
+
+def _git_rev_safe(repo: pathlib.Path, rev: str) -> str:
+    if not (repo / ".git").exists():
+        return "unknown"
+    try:
+        return subprocess.check_output(["git", "rev-parse", rev], cwd=str(repo), text=True).strip()
+    except Exception:
+        return "unknown"
+
+
+def run_interleaved_verify_ab(
+    *,
+    baseline_repo: str | pathlib.Path,
+    evolved_repo: str | pathlib.Path,
+    deps_prefix: str | pathlib.Path,
+    model_path: str,
+    device: str = "cuda",
+    dtype: str = "bfloat16",
+    gpu_id: int = 0,
+    max_cache_len: int = 2048,
+    pairs: int = 8,
+    repeats: int = 4,
+    out_json: str | pathlib.Path | None = None,
+    probe_fn: Callable[[pathlib.Path, pathlib.Path, int, str], dict[str, Any]],
+    extract_fn: Callable[[dict[str, Any]], dict[str, float]] | None = None,
+    parity_fn: Callable[[dict[str, Any], dict[str, Any]], tuple[bool, bool]] | None = None,
+) -> dict[str, Any]:
+    """Execute interleaved AB/BA isolated clean-room A/B verification with exact binomial sign tests."""
+    if pairs < 1:
+        raise ValueError("pairs must be >= 1")
+    base_dir = pathlib.Path(baseline_repo).resolve()
+    evo_dir = pathlib.Path(evolved_repo).resolve()
+    idle_ok, idle_msg = check_gpu_preflight_idle(device, gpu_id)
+
+    base_trials: list[dict[str, float]] = []
+    evo_trials: list[dict[str, float]] = []
+    pair_gains: list[dict[str, Any]] = []
+    oracle_details: list[dict[str, Any]] = []
+
+    with tempfile.TemporaryDirectory(prefix="infinievo_verify_ab_") as td:
+        tmp = pathlib.Path(td)
+        for pair_idx in range(pairs):
+            order = ("baseline", "evolved") if (pair_idx % 2 == 0) else ("evolved", "baseline")
+            raw_pair: dict[str, dict[str, Any]] = {}
+            for side in order:
+                repo = base_dir if side == "baseline" else evo_dir
+                raw_pair[side] = probe_fn(repo, tmp / f"p{pair_idx}_{side}.json", pair_idx, side)
+            b_rep = raw_pair["baseline"]
+            e_rep = raw_pair["evolved"]
+            s_ok, b4_ok = parity_fn(b_rep, e_rep) if parity_fn else (True, True)
+            p_ok = bool(b_rep.get("ok", True)) and bool(e_rep.get("ok", True)) and s_ok and b4_ok
+            oracle_details.append(
+                {
+                    "pair": pair_idx,
+                    "order": f"{order[0]}->{order[1]}",
+                    "ok": p_ok,
+                    "single_parity_ok": s_ok,
+                    "batch4_parity_ok": b4_ok,
+                }
+            )
+            bm = extract_fn(b_rep) if extract_fn else dict(b_rep.get("metrics") or {})
+            em = extract_fn(e_rep) if extract_fn else dict(e_rep.get("metrics") or {})
+            base_trials.append(bm)
+            evo_trials.append(em)
+            pg = compute_composite_gains(bm, em, device=device)
+            pair_gains.append({"pair": pair_idx, "order": f"{order[0]}->{order[1]}", **pg})
+
+    base_med = _median_metrics(base_trials)
+    evo_med = _median_metrics(evo_trials)
+    med_gains = compute_composite_gains(base_med, evo_med, device=device)
+
+    paired_sign_tests: dict[str, Any] = {}
+    for axis in ("L", "L_runtime", "T", "M", "G"):
+        wins = sum(1 for pg in pair_gains if float(pg.get(axis, 1.0)) > 1.0)
+        losses = sum(1 for pg in pair_gains if float(pg.get(axis, 1.0)) < 1.0)
+        paired_sign_tests[axis] = exact_sign_test_pvalues(wins, losses)
+
+    result: dict[str, Any] = {
+        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "baseline_repo": str(base_dir),
+        "baseline_sha": _git_rev_safe(base_dir, "HEAD"),
+        "baseline_tree_sha": _git_rev_safe(base_dir, "HEAD^{tree}"),
+        "evolved_repo": str(evo_dir),
+        "evolved_sha": _git_rev_safe(evo_dir, "HEAD"),
+        "evolved_tree_sha": _git_rev_safe(evo_dir, "HEAD^{tree}"),
+        "deps_prefix": str(pathlib.Path(deps_prefix).resolve()),
+        "model_path": model_path,
+        "gpu_preflight_idle": idle_ok,
+        "gpu_preflight_detail": idle_msg,
+        "device": device,
+        "dtype": dtype,
+        "max_cache_len": max_cache_len,
+        "pairs": pairs,
+        "inner_repeats": repeats,
+        "oracle_all_pass": all(d["ok"] for d in oracle_details),
+        "oracle_details": oracle_details,
+        "baseline_median": base_med,
+        "evolved_median": evo_med,
+        "median_gains": med_gains,
+        "paired_sign_tests": paired_sign_tests,
+        "pair_gains": pair_gains,
+        "baseline_trials": base_trials,
+        "evolved_trials": evo_trials,
+    }
+    if out_json:
+        out_fp = pathlib.Path(out_json)
+        out_fp.parent.mkdir(parents=True, exist_ok=True)
+        out_fp.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    return result

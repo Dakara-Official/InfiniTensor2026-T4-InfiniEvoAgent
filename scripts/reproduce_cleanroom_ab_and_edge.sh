@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Clean-Room Patch Apply + Exclusive-GPU 8-Pair Interleaved A/B + Live Edge Deploy Verify (v4.7.0)
+# Clean-Room Patch Apply + Exclusive-GPU 8-Pair Interleaved A/B + Live Edge Deploy Verify (v5.3)
 # Usage:
 #   bash reproduce_cleanroom_ab_and_edge.sh <cumulative_patch_file> <out_dir> [--calibration] [--force]
 set -euo pipefail

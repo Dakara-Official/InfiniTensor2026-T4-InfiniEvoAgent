@@ -114,7 +114,7 @@ def main() -> int:
     )
     m_tests = re.search(r"Ran (\d+) tests", u.stderr)
     n_tests = int(m_tests.group(1)) if m_tests else 0
-    if u.returncode != 0 or n_tests < 145 or "\nOK" not in u.stderr:
+    if u.returncode != 0 or n_tests < 150 or "\nOK" not in u.stderr:
         errors.append(f"Unit tests failed (rc={u.returncode}, ran={n_tests}): {u.stderr[-500:]}")
 
     # 7. Live cryptographic SHA-256 chain check on records/ (+ v5 live run if present)

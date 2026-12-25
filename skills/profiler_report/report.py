@@ -68,12 +68,21 @@ def render_compare_series(
     wiki: InfiniWiki | None = None,
 ) -> str:
     """Render a multi-round trajectory table (`v0 -> v1 -> ...`) across RLCR iterations."""
-    lines = [
-        "# Evolution Trajectory (`compare-series`)",
-        "",
-        "| Version | Round | Peak VRAM (MiB) | Cold Load (s) | Decode (tok/s) | Batch-4 (tok/s) | `L` | `T` | `M` | Composite `G` |",
-        "| :--- | :-: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ]
+    has_layer = any(bool(entry.get("layer")) for entry in series)
+    if has_layer:
+        lines = [
+            "# Evolution Trajectory (`compare-series`)",
+            "",
+            "| Version | Round | Layer | Peak VRAM (MiB) | Cold Load (s) | Decode (tok/s) | Batch-4 (tok/s) | `L` | `T` | `M` | Composite `G` |",
+            "| :--- | :-: | :-: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    else:
+        lines = [
+            "# Evolution Trajectory (`compare-series`)",
+            "",
+            "| Version | Round | Peak VRAM (MiB) | Cold Load (s) | Decode (tok/s) | Batch-4 (tok/s) | `L` | `T` | `M` | Composite `G` |",
+            "| :--- | :-: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
     for entry in series:
         m = entry.get("metrics") or {}
         g = entry.get("gains") or {}
@@ -81,11 +90,20 @@ def render_compare_series(
         load_s = float(m.get("load_s") or 0.0)
         dec = float(m.get("decode_short_tok_s") or m.get("decode_tok_s") or 0.0)
         b4 = float(m.get("seq4_tok_s") or m.get("batch4_tok_s") or 0.0)
-        lines.append(
-            f"| `{entry.get('version', 'v?')}` | {entry.get('round', 0)} | {vram:.1f} | {load_s:.3f} | "
-            f"{dec:.2f} | {b4:.2f} | {float(g.get('L', 1.0)):.4f} | {float(g.get('T', 1.0)):.4f} | "
-            f"{float(g.get('M', 1.0)):.4f} | **{float(g.get('G', 1.0)):.4f}** |"
-        )
+        if has_layer:
+            rnd = int(entry.get("round", 0))
+            lyr = "baseline" if rnd == 0 else str(entry.get("layer") or "engine")
+            lines.append(
+                f"| `{entry.get('version', 'v?')}` | {rnd} | `{lyr}` | {vram:.1f} | {load_s:.3f} | "
+                f"{dec:.2f} | {b4:.2f} | {float(g.get('L', 1.0)):.4f} | {float(g.get('T', 1.0)):.4f} | "
+                f"{float(g.get('M', 1.0)):.4f} | **{float(g.get('G', 1.0)):.4f}** |"
+            )
+        else:
+            lines.append(
+                f"| `{entry.get('version', 'v?')}` | {entry.get('round', 0)} | {vram:.1f} | {load_s:.3f} | "
+                f"{dec:.2f} | {b4:.2f} | {float(g.get('L', 1.0)):.4f} | {float(g.get('T', 1.0)):.4f} | "
+                f"{float(g.get('M', 1.0)):.4f} | **{float(g.get('G', 1.0)):.4f}** |"
+            )
     if wiki is not None and series:
         last_m = series[-1].get("metrics") or {}
         dev = str(last_m.get("device") or "cuda")

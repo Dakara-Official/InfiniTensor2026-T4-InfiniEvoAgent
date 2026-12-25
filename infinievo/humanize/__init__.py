@@ -1,4 +1,4 @@
-"""Humanize Judgement Engineering & RLCR Loop core package for InfiniEvoAgent v5.0."""
+"""Humanize Judgement Engineering & RLCR Loop core package for InfiniEvoAgent v5.3."""
 from .contract import PlanContract, freeze_contract, load_contract, verify_contract_integrity
 from .gates import ALL_GATE_IDS, GateContext, GateReport, GateResult, evaluate_all_24_gates
 from .ledger import EventLedger, verify_hash_chain

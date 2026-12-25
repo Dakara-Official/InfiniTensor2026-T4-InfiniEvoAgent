@@ -294,7 +294,7 @@ class TestOfflineHtmlDashboard(unittest.TestCase):
 
 class TestV51MultilayerCampaignScript(unittest.TestCase):
     def test_105_multilayer_script_exists_and_enforces_local_only(self):
-        sp = ROOT / "scripts" / "run_v51_multilayer_pro6000.sh"
+        sp = ROOT / "scripts" / "run_v53_multilayer_pro6000.sh"
         self.assertTrue(sp.is_file())
         txt = sp.read_text(encoding="utf-8")
         self.assertIn("INFINIEVO_LOCAL_ONLY=1", txt)
@@ -303,12 +303,12 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertIn("unset HTTP_PROXY HTTPS_PROXY", txt)
 
     def test_106_multilayer_script_runs_full_stage3_pipeline(self):
-        txt = (ROOT / "scripts" / "run_v51_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
         for token in ("verify-chain", "wiki distill", "autotune conformance", "build_oci_layer.sh", "render_dashboard.py"):
             self.assertIn(token, txt)
 
     def test_107_multilayer_script_zero_hardcoded_winning_diffs_or_cloud_urls(self):
-        txt = (ROOT / "scripts" / "run_v51_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
         self.assertNotIn("num_blocks: int = 64", txt)
         self.assertNotIn("api.openai.com", txt)
         self.assertNotIn("api.anthropic.com", txt)
@@ -533,7 +533,7 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertNotIn("<script src=", dash.lower())
 
     def test_118_multilayer_script_uses_canonical_infinilm_server_flags(self):
-        txt = (ROOT / "scripts" / "run_v51_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
         for flag in ("--model ", "--device nvidia", "--attn flash-attn", "--awq", "CUDA_VISIBLE_DEVICES="):
             self.assertIn(flag, txt)
 

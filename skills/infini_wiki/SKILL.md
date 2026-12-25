@@ -1,7 +1,7 @@
 ---
 name: infini-wiki
-description: Curated, schema-validated hardware, architecture, and empirical RLCR knowledge base (L1/L2/L3 cards) for InfiniEvoAgent v5.1.
-version: 5.1.0
+description: Curated, schema-validated hardware, architecture, and empirical RLCR knowledge base (L1/L2/L3 cards) for InfiniEvoAgent v5.3.
+version: 5.3.0
 ---
 
 # InfiniWiki Skill (Modeled on NVlabs/kda `KernelWiki`)

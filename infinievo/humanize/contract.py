@@ -15,14 +15,9 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-VALID_DEVICES = frozenset({"cuda", "metax", "ascend", "cpu"})
-VALID_RSIBENCH_LAYERS = frozenset({"engine", "kernel", "build_runtime"})
+from ..rsibench.action_space import LAYER_ALLOWED_PREFIXES, VALID_RSIBENCH_LAYERS
 
-LAYER_ALLOWED_PREFIXES: dict[str, tuple[str, ...]] = {
-    "engine": ("python/", "csrc/config/", "csrc/engine/", "csrc/weights/", "csrc/quantization/", "csrc/runtime/", "src/"),
-    "kernel": ("csrc/ops/", "csrc/kernels/", "csrc/cache/", "csrc/execution/", "csrc/layers/", "csrc/models/", "src/native/", "src/ninetoothed/", "src/linked/", "python/ninetoothed/"),
-    "build_runtime": ("xmake.lua", "CMakeLists.txt", "cmake/", "edge/", "configs/", "docker/"),
-}
+VALID_DEVICES = frozenset({"cuda", "metax", "ascend", "cpu"})
 
 
 @dataclass(frozen=True)

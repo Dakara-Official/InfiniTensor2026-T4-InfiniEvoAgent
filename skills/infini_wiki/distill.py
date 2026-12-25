@@ -59,6 +59,7 @@ def distill_l3_card_from_run(
     failed_gates_by_round: dict[Any, list[str]] = {}
     preflight_blocks = 0
     ambiguous_redirects = 0
+    truncation_recoveries = 0
     total_tokens = 0
 
     for ev in events:
@@ -75,7 +76,7 @@ def distill_l3_card_from_run(
             if fg:
                 failed_gates_by_round[rnd] = fg
         elif kind == "round_promoted":
-            promoted_rounds.append({"round": data.get("round"), "gains": data.get("gains") or {}})
+            promoted_rounds.append({"round": data.get("round"), "layer": _sanitize_fm(str(data.get("layer") or "")), "gains": data.get("gains") or {}})
         elif kind == "round_rolled_back":
             rnd = data.get("round")
             rolled_back_rounds.append(
@@ -90,6 +91,8 @@ def distill_l3_card_from_run(
             preflight_blocks += 1
         elif kind == "builder_ambiguous_edit_redirect":
             ambiguous_redirects += 1
+        elif kind == "builder_truncation_recovery" and data.get("recovered"):
+            truncation_recoveries += 1
         elif kind == "final":
             total_tokens = int(data.get("total_tokens") or total_tokens)
 
@@ -105,12 +108,15 @@ def distill_l3_card_from_run(
 
     summary_path = rdir / "run_summary.json"
     vram_series_note = "Verified via chained EventLedger."
+    throughput_note = ""
     if summary_path.is_file():
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         series = summary.get("series_metrics") or []
         if len(series) >= 2:
-            v0 = float((series[0].get("metrics") or {}).get("peak_vram_mib") or 0.0)
-            vn = float((series[-1].get("metrics") or {}).get("peak_vram_mib") or 0.0)
+            m0 = series[0].get("metrics") or {}
+            mn = series[-1].get("metrics") or {}
+            v0 = float(m0.get("peak_vram_mib") or 0.0)
+            vn = float(mn.get("peak_vram_mib") or 0.0)
             gn = float((series[-1].get("gains") or {}).get("G") or 1.0)
             if v0 > 0 and vn > 0:
                 pct = (1.0 - vn / v0) * 100.0
@@ -124,6 +130,41 @@ def distill_l3_card_from_run(
                     f"Measured peak VRAM {delta_str} "
                     f"with composite G={gn:.4f} across {len(promoted_rounds)} promoted round(s)."
                 )
+            d0 = float(m0.get("decode_short_tok_s") or m0.get("decode_tok_s") or 0.0)
+            dn = float(mn.get("decode_short_tok_s") or mn.get("decode_tok_s") or 0.0)
+            b0 = float(m0.get("seq4_tok_s") or m0.get("batch4_tok_s") or 0.0)
+            bn = float(mn.get("seq4_tok_s") or mn.get("batch4_tok_s") or 0.0)
+            t_bits = []
+            if d0 > 0 and dn > 0:
+                t_bits.append(f"BS=1 decode {d0:.2f} to {dn:.2f} tok/s ({((dn / d0) - 1.0) * 100.0:+.2f}%)")
+            if b0 > 0 and bn > 0:
+                t_bits.append(f"Batch-4 {b0:.2f} to {bn:.2f} tok/s ({((bn / b0) - 1.0) * 100.0:+.2f}%)")
+            if t_bits:
+                throughput_note = "; ".join(t_bits) + "."
+
+    pareto_note = ""
+    promoted_layers: list[str] = []
+    visited_layers: list[str] = []
+    pa_path = rdir / "pareto_archive.json"
+    if pa_path.is_file():
+        pa = json.loads(pa_path.read_text(encoding="utf-8"))
+        hv = float(pa.get("hypervolume_proxy") or 0.0)
+        lv = pa.get("layer_visits") or {}
+        visited_layers = [f"{_sanitize_fm(k)}={int(v)}" for k, v in lv.items() if int(v) > 0]
+        promoted_layers = sorted(
+            {
+                _sanitize_fm(str(e.get("layer") or ""))
+                for e in (pa.get("entries") or [])
+                if int(e.get("round_idx") or 0) > 0 and bool(e.get("promoted", False)) and e.get("layer")
+            }
+        )
+        front_ids = [_sanitize_fm(str(x)) for x in (pa.get("frontier_ids") or [])]
+        if visited_layers or promoted_layers:
+            pareto_note = (
+                f"RSIBench-Infra archive evaluated `{', '.join(visited_layers) or 'n/a'}` "
+                f"(promoted `{', '.join(promoted_layers) or 'none'}`), achieving exact 3D Pareto "
+                f"`hypervolume={hv:.6f}` (frontier=`{', '.join(front_ids)}`)."
+            )
 
     lines = [
         "---",
@@ -141,10 +182,21 @@ def distill_l3_card_from_run(
         "",
         f"- **Cryptographic Provenance**: Verified `{n_events}` chained events (`head={head[:16]}...`, local tokens=`{total_tokens}`).",
         f"- **Measured Trajectory Outcome**: {vram_series_note}",
+    ]
+    if throughput_note:
+        lines.append(f"- **Throughput Trajectory**: {throughput_note}")
+    if pareto_note:
+        lines.append(f"- **Multi-Layer Pareto Frontier**: {pareto_note}")
+    lines.append(
         f"- **Humanize Gate Discipline**: `{len(promoted_rounds)}` round(s) cleared all 24 mechanical gates + isolated Reviewer `COMPLETE`; "
         f"`{preflight_blocks}` exploratory round(s) halted safely at PreFlight before mutating source files; "
-        f"`{len(rolled_back_rounds)}` round(s) rolled back atomically on gate/Reviewer rejection.",
-    ]
+        f"`{len(rolled_back_rounds)}` round(s) rolled back atomically on gate/Reviewer rejection."
+    )
+    if truncation_recoveries > 0:
+        lines.append(
+            f"- **Compact Kernel-Edit Recovery**: `{truncation_recoveries}` truncated C++/CUDA proposal(s) recovered automatically "
+            "via compact line-range/unified-diff retry budgets."
+        )
     if ambiguous_redirects > 0:
         arch_ref = " (see `wiki://arch_paged_kv_cache`)" if "arch_paged_kv_cache" in wiki.cards else ""
         lines.append(
@@ -200,6 +252,8 @@ def distill_l3_card_from_run(
         "verified_events": n_events,
         "ledger_head": head,
         "promoted_rounds": len(promoted_rounds),
+        "promoted_layers": promoted_layers,
+        "visited_layers": visited_layers,
         "rolled_back_rounds": len(rolled_back_rounds),
         "related_cards": related_cards,
     }

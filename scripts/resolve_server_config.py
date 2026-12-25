@@ -8,7 +8,7 @@ because BaseConfig.parse_known_args() only *warns* on unknown flags):
   * RESOLVED_CTX_LEN is a positive int that satisfies the STATIC cold-cache VRAM bound
       weights + KV(C) + (H+1)*P*C*bytes (static_attn weights + mask, P = C - G) + margin <= usable VRAM
   * RESOLVED_PARSER in the InfiniLM allowlist
-  * RESOLVED_ATTN in {default, paged-attn, flash-attn}; paged/flash only if REPOPILOT_PAGED_VERIFIED=1
+  * RESOLVED_ATTN in {default, paged-attn, flash-attn}; paged/flash only if INFINIEVO_PAGED_VERIFIED=1 (or REPOPILOT_PAGED_VERIFIED=1)
   * EXTRA_FLAGS: every token must be a known BaseConfig server flag (allowlist) - unknown => reject
 Prints `export RESOLVED_*=...` lines (shell-quoted) and writes a JSON manifest.
 """
@@ -143,8 +143,9 @@ def main():
     attn = a.attn.strip()
     if attn not in ATTNS:
         die("ATTN %r not in %s" % (attn, ATTNS))
-    if attn != "default" and os.environ.get("REPOPILOT_PAGED_VERIFIED") != "1":
-        die("ATTN=%s requested but paged/flash is not verified on this platform (set REPOPILOT_PAGED_VERIFIED=1 "
+    paged_ok = (os.environ.get("INFINIEVO_PAGED_VERIFIED") == "1") or (os.environ.get("REPOPILOT_PAGED_VERIFIED") == "1")
+    if attn != "default" and not paged_ok:
+        die("ATTN=%s requested but paged/flash is not verified on this platform (set INFINIEVO_PAGED_VERIFIED=1 "
             "only after a passing diagnostic run)" % attn)
 
     parser = a.parser.strip()
@@ -212,8 +213,8 @@ def main():
         t = toks[i]
         if t not in EXTRA_ALLOW:
             die("EXTRA_FLAGS contains unknown/forbidden flag %r (allowlist: %s)" % (t, sorted(EXTRA_ALLOW)))
-        if t == "--enable-paged-attn" and os.environ.get("REPOPILOT_PAGED_VERIFIED") != "1":
-            die("--enable-paged-attn requires REPOPILOT_PAGED_VERIFIED=1")
+        if t == "--enable-paged-attn" and not paged_ok:
+            die("--enable-paged-attn requires INFINIEVO_PAGED_VERIFIED=1")
         extra.append(t)
         if EXTRA_ALLOW[t]:
             if i + 1 >= len(toks):

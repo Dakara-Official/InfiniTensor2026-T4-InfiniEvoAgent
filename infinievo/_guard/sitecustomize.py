@@ -1,4 +1,4 @@
-# InfiniEvoAgent v5.0 Rule-1 network guard (loaded via PYTHONPATH as sitecustomize in subprocesses).
+# InfiniEvoAgent v5.3 Rule-1 network guard (loaded via PYTHONPATH as sitecustomize in subprocesses).
 # Blocks non-loopback connects and optionally blocks a specific local port for isolated tool workers.
 import os as _os
 import socket as _socket

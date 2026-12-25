@@ -11,7 +11,7 @@ This directory provides hardware auto-detection, zero-Torch / cross-backend nati
 | [`detect_edge_hw.sh`](detect_edge_hw.sh) | Detects CPU arch (`x86_64`/`aarch64`), RAM, and accelerators (`nvidia`/`metax`/`ascend`/`cpu`) |
 | [`build_edge.sh`](build_edge.sh) | Cross-backend CMake + `xmake` builder for `InfiniRT`, `InfiniOps`, optional `InfiniCCL`, and `InfiniLM` |
 | [`deploy_and_verify.sh`](deploy_and_verify.sh) | Enforces `realpath` import isolation, polls peak VRAM/RSS, runs 2 single + 4 batch prompts, exports JSON report |
-| [`profiles/`](profiles/) | Tuned profiles: `edge_c550_lowvram.env`, `edge_cuda_jetson.env`, `edge_ascend_npu.env`, `edge_cpu_lowmem.env` |
+| [`profiles/`](profiles/) | Tuned profiles: `edge_cuda_pro6000_paged.env`, `edge_c550_lowvram.env`, `edge_cuda_jetson.env`, `edge_ascend_npu.env`, `edge_cpu_lowmem.env` |
 | [`ops_nvidia_w4.json`](ops_nvidia_w4.json) | Zero-Torch NVIDIA Blackwell operator selection manifest (FlashAttention + `qwen3_5` GatedDeltaNet + Marlin `W4A16`) |
 | [`edge_verification_summary.json`](edge_verification_summary.json) | Consolidated machine-readable results across all 4 verified hardware platforms |
 
