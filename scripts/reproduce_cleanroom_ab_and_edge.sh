@@ -19,13 +19,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-WORKDIR="${WORKDIR:-/data/contest/t4-agent-p2}"
-GPU_ID="${GPU_ID:-${MACA_VISIBLE_DEVICES:-${CUDA_VISIBLE_DEVICES:-0}}}"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
+WORKDIR="${WORKDIR:-${REPO_ROOT}/.runtime}"
+GPU_ID="${GPU_ID:-${MACA_VISIBLE_DEVICES:-${CUDA_VISIBLE_DEVICES:-0}}}"
 EVO_DIR="${EVO_AGENT_DIR:-$REPO_ROOT}"
 [ -d "$EVO_DIR/infinievo" ] || EVO_DIR="${WORKDIR}/evo_agent"
 DEPS_PREFIX="${TARGET_DEPS_PREFIX:-${WORKDIR}/deps_install}"
-MODEL_PATH="${MODEL_PATH:-/mnt/moark-models/Qwen3-8B}"
+MODEL_PATH="${MODEL_PATH:?MODEL_PATH must be set (e.g. /path/to/Qwen3-8B)}"
 SRC_REPO="${TARGET_REPO:-${WORKDIR}/target_infinilm}"
 EDGE_DIR="${EDGE_DEPLOY_DIR:-${HERE}/../edge}"
 [ -d "${EDGE_DIR}" ] || EDGE_DIR="${WORKDIR}/edge_deploy"

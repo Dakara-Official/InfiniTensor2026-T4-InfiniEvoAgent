@@ -399,6 +399,7 @@ def _svg_architecture_pipeline() -> str:
 
 
 def _svg_vram_and_gain_chart(series: list[dict[str, Any]], ev_info: dict[str, Any], pareto: dict[str, Any]) -> str:
+    """Render inline dual-axis SVG chart of peak VRAM (MiB) and composite gain G across rounds."""
     if not series:
         return "<svg viewBox='0 0 640 240' width='100%' height='240' role='img' aria-label='No series data'></svg>"
     w, h, pad_l, pad_r, pad_t, pad_b = 640, 265, 62, 56, 32, 54
@@ -711,6 +712,259 @@ def _discover_gate_reports(live_dir: pathlib.Path) -> list[tuple[str, dict[str, 
     return reports
 
 
+_DASHBOARD_CSS = """  :root { --bg:#070d1a; --panel:#0f172a; --panel2:#111c33; --border:#1e293b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.5; }
+  .wrap { max-width:1320px; margin:0 auto; padding:24px; }
+  h1 { margin:0 0 6px; font-size:24px; font-weight:800; letter-spacing:-0.01em; }
+  h2 { margin:0 0 12px; font-size:16px; font-weight:700; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:14px; }
+  .trust-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
+  .trust-pill { font-size:11.5px; font-weight:600; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--panel); }
+  .trust-pill.ok { border-color:rgba(34,197,94,0.45); background:rgba(34,197,94,0.12); color:#86efac; }
+  .trust-pill.bad { border-color:rgba(239,68,68,0.5); background:rgba(239,68,68,0.15); color:#fca5a5; }
+  .trust-pill.info { border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.10); color:#bae6fd; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(205px,1fr)); gap:14px; margin-bottom:18px; }
+  .two-col { display:grid; grid-template-columns:1.2fr 1fr; gap:16px; margin-bottom:18px; }
+  .two-col-eq { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:18px; }
+  @media (max-width:960px) { .two-col, .two-col-eq { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:18px; }
+  .grid .card, .two-col .card, .two-col-eq .card { margin-bottom:0; }
+  .kpi { font-size:24px; font-weight:800; color:var(--accent); margin:4px 0; }
+  .kpi-sub { font-size:12px; color:#cbd5e1; }
+  .label { font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); font-weight:600; }
+  .muted { color:var(--muted); }
+  .muted-box { color:var(--muted); font-size:13px; padding:12px; background:var(--panel2); border-radius:8px; border:1px dashed var(--border); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th,td { border-bottom:1px solid var(--border); padding:7px 9px; text-align:left; vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:0.04em; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; }
+  .badge.pass { background:rgba(34,197,94,0.18); color:#86efac; }
+  .badge.fail { background:rgba(239,68,68,0.18); color:#fca5a5; }
+  .badge.warn { background:rgba(245,158,11,0.18); color:#fcd34d; }
+  .badge.info { background:rgba(56,189,248,0.16); color:#bae6fd; }
+  .layer-pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; border:1px solid; }
+  .chip { display:inline-block; padding:2px 7px; margin:2px 4px 2px 0; border-radius:6px; font-size:11px; background:#1e293b; color:#cbd5e1; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+  .controls { display:flex; gap:7px; margin-bottom:12px; flex-wrap:wrap; }
+  button { background:#162033; color:var(--fg); border:1px solid #334155; border-radius:8px; padding:5px 11px; cursor:pointer; font-size:12px; font-weight:600; }
+  button:hover, button.active { border-color:var(--accent); background:rgba(56,189,248,0.15); color:#e0f2fe; }
+  code { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; color:#93c5fd; }
+  .ucb-row { margin-top:10px; }
+  .ucb-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:4px; flex-wrap:wrap; gap:6px; }
+  .bar-track { height:7px; background:#1e293b; border-radius:999px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:999px; min-width:3px; }
+  .mini-bar { height:4px; background:#1e293b; border-radius:999px; overflow:hidden; margin-top:3px; width:84px; }
+  .mini-bar > div { height:100%; }
+  .diff-card { border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:12px; background:#091022; }
+  .diff-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 12px; background:#111c33; border-bottom:1px solid var(--border); font-size:12px; }
+  .add-cnt { color:#86efac; font-weight:700; font-family:ui-monospace,monospace; }
+  .del-cnt { color:#fca5a5; font-weight:700; font-family:ui-monospace,monospace; }
+  .diff-body { max-height:300px; overflow:auto; padding:8px 0; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:11.5px; line-height:1.45; }
+  .dl { padding:0 12px; white-space:pre; }
+  .dl-add { background:rgba(34,197,94,0.14); color:#bbf7d0; }
+  .dl-del { background:rgba(239,68,68,0.14); color:#fecaca; }
+  .dl-hunk { background:rgba(56,189,248,0.12); color:#7dd3fc; font-weight:600; }
+  .dl-meta { color:#64748b; }
+  .l3-meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .l3-list { margin:0; padding-left:18px; font-size:12.5px; color:#cbd5e1; }
+  .l3-list li { margin-bottom:6px; }"""
+
+_DASHBOARD_JS = """var _activeRound = 'ALL';
+var _activeCat = 'ALL';
+var _activeStatus = 'ALL';
+function _applyGateFilters() {
+  var rows = document.querySelectorAll('#gates-table tbody tr');
+  rows.forEach(function(r) {
+    var okRnd = (_activeRound === 'ALL') || (r.getAttribute('data-round') === _activeRound);
+    var okCat = (_activeCat === 'ALL') || (r.getAttribute('data-cat') === _activeCat);
+    var okSt = (_activeStatus === 'ALL') || (r.getAttribute('data-status') === _activeStatus);
+    r.style.display = (okRnd && okCat && okSt) ? '' : 'none';
+  });
+}
+function filterGates(cat, status, btn) {
+  _activeCat = cat;
+  _activeStatus = status;
+  if (btn) {
+    document.querySelectorAll('#cat-controls button').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+  }
+  _applyGateFilters();
+}
+function filterRound(rnd, btn) {
+  _activeRound = rnd;
+  if (btn) {
+    document.querySelectorAll('#round-controls button').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+  }
+  _applyGateFilters();
+}
+function filterDiffs(filter, btn) {
+  if (btn) {
+    document.querySelectorAll('#diff-controls button').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+  }
+  document.querySelectorAll('#diff-list .diff-card').forEach(function(c) {
+    var ok = (filter === 'ALL') || (filter === 'PROMOTED' && c.getAttribute('data-promoted') === '1') || (c.getAttribute('data-layer') === filter);
+    c.style.display = ok ? '' : 'none';
+  });
+}"""
+
+
+def _build_trust_pills(live_dir: pathlib.Path, run_sum: dict[str, Any], ev_info: dict[str, Any], ledger_events: int) -> list[str]:
+    """Render cryptographic provenance, local-loopback, zero-Torch, OCI, and token trust pills."""
+    pills: list[str] = []
+    if ev_info["has_ledger"]:
+        if ev_info["chain_ok"]:
+            pills.append(
+                f"<span class='trust-pill ok'>✓ SHA-256 CHAIN VERIFIED · {ev_info['verified_events']} Events · "
+                f"head={_offline_safe_text(ev_info['head'][:12])}…</span>"
+            )
+        else:
+            pills.append("<span class='trust-pill bad'>✕ SHA-256 CHAIN VERIFICATION FAILED</span>")
+    else:
+        pills.append(f"<span class='trust-pill info'>Ledger Events: {ledger_events}</span>")
+
+    model_str = ev_info["resolved_model"] or "Local InfiniLM"
+    pills.append(
+        f"<span class='trust-pill ok'>100% Local Loopback ({_offline_safe_text(ev_info['endpoint'])}) · "
+        f"{_offline_safe_text(model_str)}</span>"
+    )
+    csha = str(run_sum.get("contract_sha256") or ev_info["contract_sha256"] or "")
+    if csha:
+        pills.append(f"<span class='trust-pill info'>Frozen Contract: {_offline_safe_text(csha[:12])}…</span>")
+
+    ldd_fp = live_dir / "host_ldd.txt"
+    if ldd_fp.is_file():
+        ldd_low = ldd_fp.read_text(encoding="utf-8", errors="replace").lower()
+        zt = ("libtorch" not in ldd_low) and ("libc10" not in ldd_low)
+        pills.append(
+            "<span class='trust-pill ok'>Zero-Torch Verified (0 libtorch)</span>"
+            if zt
+            else "<span class='trust-pill bad'>libtorch Detected</span>"
+        )
+
+    oci_fp = live_dir / "oci_layer_manifest.json"
+    if oci_fp.is_file():
+        oci = json.loads(oci_fp.read_text(encoding="utf-8"))
+        l0 = (oci.get("layers") or [{}])[0]
+        ann = oci.get("annotations") or {}
+        pills.append(
+            f"<span class='trust-pill info'>OCI Layer {_offline_safe_text(str(l0.get('digest', ''))[:19])}… "
+            f"({int(l0.get('size') or 0):,} B · patch {_offline_safe_text(str(ann.get('io.infinievo.patch_sha256', ''))[:10])}…)</span>"
+        )
+
+    tot_toks = int(run_sum.get("total_tokens") or 0)
+    tot_llm_s = float(run_sum.get("total_llm_s") or 0.0)
+    if tot_toks > 0:
+        pills.append(f"<span class='trust-pill info'>{tot_toks:,} Local Tokens · {tot_llm_s:.1f}s</span>")
+    return pills
+
+
+def _build_series_and_ucb_html(
+    series: list[dict[str, Any]],
+    ev_info: dict[str, Any],
+    pareto: dict[str, Any],
+    promoted_by_layer: dict[str, int],
+) -> tuple[list[str], list[str]]:
+    """Render trajectory table rows and UCB1 layer allocation bars."""
+    entry_layer_by_round = {int(e.get("round_idx") or 0): str(e.get("layer") or "engine") for e in pareto.get("entries") or []}
+    series_rows: list[str] = []
+    for s in series:
+        rnd = int(s.get("round") or 0)
+        m = s.get("metrics") or {}
+        g = s.get("gains") or {}
+        lyr = str(s.get("layer") or ev_info.get("round_layers", {}).get(rnd) or entry_layer_by_round.get(rnd) or "engine")
+        lyr_html = "<span class='chip'>baseline</span>" if rnd == 0 else _layer_badge_html(lyr)
+        commit_short = str(s.get("commit") or "")[:8] or "—"
+        v_val = float(m.get("peak_vram_mib") or 0.0)
+        l_val = float(m.get("load_s") or 0.0)
+        d_val = float(m.get("decode_short_tok_s") or m.get("decode_tok_s") or 0.0)
+        b_val = float(m.get("seq4_tok_s") or m.get("batch4_tok_s") or 0.0)
+        series_rows.append(
+            f"<tr><td><code>{_offline_safe_text(s.get('version', 'v?'))}</code></td>"
+            f"<td>{rnd}</td><td>{lyr_html}</td><td><code>{_offline_safe_text(commit_short)}</code></td>"
+            f"<td>{v_val:,.1f}</td><td>{l_val:.3f}</td><td>{d_val:.2f}</td><td>{b_val:.2f}</td>"
+            f"<td><strong>{float(g.get('G') or 1.0):.4f}</strong></td></tr>"
+        )
+
+    lv = pareto.get("layer_visits") or {}
+    lr = pareto.get("layer_rewards") or {}
+    max_rew = max([float(v) for v in lr.values()] + [0.10])
+    ucb_bars: list[str] = []
+    for lyr in pareto.get("allowed_layers") or ["engine", "kernel", "build_runtime"]:
+        vis = int(lv.get(lyr) or 0)
+        rew = float(lr.get(lyr) or 0.0)
+        pct = min(100.0, (rew / max_rew) * 100.0) if max_rew > 0 else 0.0
+        fg, _ = _LAYER_COLORS.get(lyr, _LAYER_COLORS["engine"])
+        ucb_bars.append(
+            f"<div class='ucb-row'>"
+            f"<div class='ucb-head'>{_layer_badge_html(lyr)} "
+            f"<span class='muted'>evaluated={vis} · promoted={promoted_by_layer.get(lyr, 0)} · reward=+{rew:.4f}</span></div>"
+            f"<div class='bar-track'><div class='bar-fill' style='width:{pct:.1f}%;background:{fg}'></div></div>"
+            f"</div>"
+        )
+    return series_rows, ucb_bars
+
+
+def _build_conformance_section(conf: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Render 24GB/16GB/12GB tier summary pills and conformance table rows."""
+    ts = conf.get("tier_summary") or {}
+    tier_pills = []
+    for tname in ("24GB", "16GB", "12GB"):
+        td = ts.get(tname) or {}
+        n_pass = len(td.get("passing_profiles") or [])
+        n_tot = n_pass + len(td.get("failing_profiles") or [])
+        cls = "pass" if n_pass > 0 else "warn"
+        tier_pills.append(f"<span class='badge {cls}'>{tname}: {n_pass}/{n_tot} PASS</span>")
+
+    conf_rows: list[str] = []
+    for c in conf["checks"]:
+        cls = "pass" if c["passed"] else "fail"
+        lim = max(float(c["effective_limit_mib"]), 1.0)
+        used_pct = min(100.0, (float(c["measured_vram_mib"]) / lim) * 100.0)
+        bar_col = "#22c55e" if c["vram_fits"] else "#ef4444"
+        conf_rows.append(
+            f"<tr><td><code>{_offline_safe_text(c['profile'])}</code></td>"
+            f"<td><strong>{_offline_safe_text(c['tier'])}</strong></td>"
+            f"<td>{c['effective_limit_mib']:.1f}</td>"
+            f"<td>{c['measured_vram_mib']:.1f}</td>"
+            f"<td>{c['headroom_mib']:+.1f}<div class='mini-bar'><div style='width:{used_pct:.1f}%;background:{bar_col}'></div></div></td>"
+            f"<td><span class='badge {'pass' if c['kv_capacity_ok'] else 'fail'}'>{'OK' if c['kv_capacity_ok'] else 'LOW'}</span></td>"
+            f"<td><span class='badge {'pass' if c['parity_ok'] else 'fail'}'>{'OK' if c['parity_ok'] else 'FAIL'}</span></td>"
+            f"<td><span class='badge {'pass' if c['zero_torch_ok'] else 'warn'}'>{'OK' if c['zero_torch_ok'] else 'TORCH'}</span></td>"
+            f"<td><span class='badge {cls}'>{'PASS' if c['passed'] else 'FAIL'}</span></td></tr>"
+        )
+    return tier_pills, conf_rows
+
+
+def _build_gates_section(gate_reports: list[tuple[str, dict[str, Any]]]) -> tuple[list[str], str]:
+    """Render 24-gate table rows and interactive round filter controls."""
+    gate_rows: list[str] = []
+    round_labels: list[str] = []
+    for round_lbl, greport in gate_reports:
+        round_labels.append(round_lbl)
+        for g in greport.get("gates") or []:
+            badge = "PASS" if g["passed"] else "FAIL"
+            cls = "pass" if g["passed"] else "fail"
+            gate_rows.append(
+                f"<tr data-round='{_offline_safe_text(round_lbl)}' data-cat='{_offline_safe_text(g['category'])}' data-status='{cls}'>"
+                f"<td>{_offline_safe_text(round_lbl)}</td>"
+                f"<td><code>{_offline_safe_text(g['gate_id'])}</code></td>"
+                f"<td>{_offline_safe_text(g['category'])}</td>"
+                f"<td>{_offline_safe_text(g['name'])}</td>"
+                f"<td><span class='badge {cls}'>{badge}</span></td>"
+                f"<td>{_offline_safe_text(g['detail'])}</td></tr>"
+            )
+    round_filter_btns = ""
+    if len(round_labels) > 1:
+        r_btns = ["<button class='active' onclick=\"filterRound('ALL', this)\">All Rounds</button>"]
+        for rl in round_labels:
+            js_rl = html.escape(json.dumps(rl))
+            r_btns.append(f"<button onclick='filterRound({js_rl}, this)'>{_offline_safe_text(rl)}</button>")
+        round_filter_btns = f"<div class='controls' id='round-controls'>{''.join(r_btns)}</div>"
+    return gate_rows, round_filter_btns
+
+
 def build_dashboard_html(
     repo_root: str | pathlib.Path = ROOT,
     run_dir: str | pathlib.Path | None = None,
@@ -761,7 +1015,6 @@ def build_dashboard_html(
     best_gates_total = max((int(r.get("total") or 24) for _, r in gate_reports), default=24)
 
     lv = pareto.get("layer_visits") or {}
-    lr = pareto.get("layer_rewards") or {}
     promoted_by_layer = {"engine": 0, "kernel": 0, "build_runtime": 0}
     for e in pareto.get("entries") or []:
         if int(e.get("round_idx") or 0) > 0 and bool(e.get("promoted", False)):
@@ -771,137 +1024,10 @@ def build_dashboard_html(
     total_promoted = sum(promoted_by_layer.values()) or len(run_sum.get("accepted_commits") or [])
     visited_layers_cnt = sum(1 for lyr in ("engine", "kernel", "build_runtime") if int(lv.get(lyr) or 0) > 0)
 
-    trust_pills: list[str] = []
-    if ev_info["has_ledger"]:
-        if ev_info["chain_ok"]:
-            trust_pills.append(
-                f"<span class='trust-pill ok'>✓ SHA-256 CHAIN VERIFIED · {ev_info['verified_events']} Events · "
-                f"head={_offline_safe_text(ev_info['head'][:12])}…</span>"
-            )
-        else:
-            trust_pills.append("<span class='trust-pill bad'>✕ SHA-256 CHAIN VERIFICATION FAILED</span>")
-    else:
-        trust_pills.append(f"<span class='trust-pill info'>Ledger Events: {ledger_events}</span>")
-
-    model_str = ev_info["resolved_model"] or "Local InfiniLM"
-    trust_pills.append(
-        f"<span class='trust-pill ok'>100% Local Loopback ({_offline_safe_text(ev_info['endpoint'])}) · "
-        f"{_offline_safe_text(model_str)}</span>"
-    )
-    csha = str(run_sum.get("contract_sha256") or ev_info["contract_sha256"] or "")
-    if csha:
-        trust_pills.append(f"<span class='trust-pill info'>Frozen Contract: {_offline_safe_text(csha[:12])}…</span>")
-
-    ldd_fp = live_dir / "host_ldd.txt"
-    if ldd_fp.is_file():
-        ldd_low = ldd_fp.read_text(encoding="utf-8", errors="replace").lower()
-        zt = ("libtorch" not in ldd_low) and ("libc10" not in ldd_low)
-        trust_pills.append(
-            "<span class='trust-pill ok'>Zero-Torch Verified (0 libtorch)</span>"
-            if zt
-            else "<span class='trust-pill bad'>libtorch Detected</span>"
-        )
-
-    oci_fp = live_dir / "oci_layer_manifest.json"
-    if oci_fp.is_file():
-        oci = json.loads(oci_fp.read_text(encoding="utf-8"))
-        l0 = (oci.get("layers") or [{}])[0]
-        ann = oci.get("annotations") or {}
-        trust_pills.append(
-            f"<span class='trust-pill info'>OCI Layer {_offline_safe_text(str(l0.get('digest', ''))[:19])}… "
-            f"({int(l0.get('size') or 0):,} B · patch {_offline_safe_text(str(ann.get('io.infinievo.patch_sha256', ''))[:10])}…)</span>"
-        )
-
-    tot_toks = int(run_sum.get("total_tokens") or 0)
-    tot_llm_s = float(run_sum.get("total_llm_s") or 0.0)
-    if tot_toks > 0:
-        trust_pills.append(f"<span class='trust-pill info'>{tot_toks:,} Local Tokens · {tot_llm_s:.1f}s</span>")
-
-    entry_layer_by_round = {int(e.get("round_idx") or 0): str(e.get("layer") or "engine") for e in pareto.get("entries") or []}
-    series_rows: list[str] = []
-    for s in series:
-        rnd = int(s.get("round") or 0)
-        m = s.get("metrics") or {}
-        g = s.get("gains") or {}
-        lyr = str(s.get("layer") or ev_info.get("round_layers", {}).get(rnd) or entry_layer_by_round.get(rnd) or "engine")
-        lyr_html = "<span class='chip'>baseline</span>" if rnd == 0 else _layer_badge_html(lyr)
-        commit_short = str(s.get("commit") or "")[:8] or "—"
-        v_val = float(m.get("peak_vram_mib") or 0.0)
-        l_val = float(m.get("load_s") or 0.0)
-        d_val = float(m.get("decode_short_tok_s") or m.get("decode_tok_s") or 0.0)
-        b_val = float(m.get("seq4_tok_s") or m.get("batch4_tok_s") or 0.0)
-        series_rows.append(
-            f"<tr><td><code>{_offline_safe_text(s.get('version', 'v?'))}</code></td>"
-            f"<td>{rnd}</td><td>{lyr_html}</td><td><code>{_offline_safe_text(commit_short)}</code></td>"
-            f"<td>{v_val:,.1f}</td><td>{l_val:.3f}</td><td>{d_val:.2f}</td><td>{b_val:.2f}</td>"
-            f"<td><strong>{float(g.get('G') or 1.0):.4f}</strong></td></tr>"
-        )
-
-    max_rew = max([float(v) for v in lr.values()] + [0.10])
-    ucb_bars: list[str] = []
-    for lyr in pareto.get("allowed_layers") or ["engine", "kernel", "build_runtime"]:
-        vis = int(lv.get(lyr) or 0)
-        rew = float(lr.get(lyr) or 0.0)
-        pct = min(100.0, (rew / max_rew) * 100.0) if max_rew > 0 else 0.0
-        fg, _ = _LAYER_COLORS.get(lyr, _LAYER_COLORS["engine"])
-        ucb_bars.append(
-            f"<div class='ucb-row'>"
-            f"<div class='ucb-head'>{_layer_badge_html(lyr)} "
-            f"<span class='muted'>evaluated={vis} · promoted={promoted_by_layer.get(lyr, 0)} · reward=+{rew:.4f}</span></div>"
-            f"<div class='bar-track'><div class='bar-fill' style='width:{pct:.1f}%;background:{fg}'></div></div>"
-            f"</div>"
-        )
-
-    ts = conf.get("tier_summary") or {}
-    tier_pills = []
-    for tname in ("24GB", "16GB", "12GB"):
-        td = ts.get(tname) or {}
-        n_pass = len(td.get("passing_profiles") or [])
-        n_tot = n_pass + len(td.get("failing_profiles") or [])
-        cls = "pass" if n_pass > 0 else "warn"
-        tier_pills.append(f"<span class='badge {cls}'>{tname}: {n_pass}/{n_tot} PASS</span>")
-
-    conf_rows: list[str] = []
-    for c in conf["checks"]:
-        cls = "pass" if c["passed"] else "fail"
-        lim = max(float(c["effective_limit_mib"]), 1.0)
-        used_pct = min(100.0, (float(c["measured_vram_mib"]) / lim) * 100.0)
-        bar_col = "#22c55e" if c["vram_fits"] else "#ef4444"
-        conf_rows.append(
-            f"<tr><td><code>{_offline_safe_text(c['profile'])}</code></td>"
-            f"<td><strong>{_offline_safe_text(c['tier'])}</strong></td>"
-            f"<td>{c['effective_limit_mib']:.1f}</td>"
-            f"<td>{c['measured_vram_mib']:.1f}</td>"
-            f"<td>{c['headroom_mib']:+.1f}<div class='mini-bar'><div style='width:{used_pct:.1f}%;background:{bar_col}'></div></div></td>"
-            f"<td><span class='badge {'pass' if c['kv_capacity_ok'] else 'fail'}'>{'OK' if c['kv_capacity_ok'] else 'LOW'}</span></td>"
-            f"<td><span class='badge {'pass' if c['parity_ok'] else 'fail'}'>{'OK' if c['parity_ok'] else 'FAIL'}</span></td>"
-            f"<td><span class='badge {'pass' if c['zero_torch_ok'] else 'warn'}'>{'OK' if c['zero_torch_ok'] else 'TORCH'}</span></td>"
-            f"<td><span class='badge {cls}'>{'PASS' if c['passed'] else 'FAIL'}</span></td></tr>"
-        )
-
-    gate_rows: list[str] = []
-    round_labels: list[str] = []
-    for round_lbl, greport in gate_reports:
-        round_labels.append(round_lbl)
-        for g in greport.get("gates") or []:
-            badge = "PASS" if g["passed"] else "FAIL"
-            cls = "pass" if g["passed"] else "fail"
-            gate_rows.append(
-                f"<tr data-round='{_offline_safe_text(round_lbl)}' data-cat='{_offline_safe_text(g['category'])}' data-status='{cls}'>"
-                f"<td>{_offline_safe_text(round_lbl)}</td>"
-                f"<td><code>{_offline_safe_text(g['gate_id'])}</code></td>"
-                f"<td>{_offline_safe_text(g['category'])}</td>"
-                f"<td>{_offline_safe_text(g['name'])}</td>"
-                f"<td><span class='badge {cls}'>{badge}</span></td>"
-                f"<td>{_offline_safe_text(g['detail'])}</td></tr>"
-            )
-    round_filter_btns = ""
-    if len(round_labels) > 1:
-        r_btns = ["<button class='active' onclick=\"filterRound('ALL', this)\">All Rounds</button>"]
-        for rl in round_labels:
-            js_rl = html.escape(json.dumps(rl))
-            r_btns.append(f"<button onclick='filterRound({js_rl}, this)'>{_offline_safe_text(rl)}</button>")
-        round_filter_btns = f"<div class='controls' id='round-controls'>{''.join(r_btns)}</div>"
+    trust_pills = _build_trust_pills(live_dir, run_sum, ev_info, ledger_events)
+    series_rows, ucb_bars = _build_series_and_ucb_html(series, ev_info, pareto, promoted_by_layer)
+    tier_pills, conf_rows = _build_conformance_section(conf)
+    gate_rows, round_filter_btns = _build_gates_section(gate_reports)
 
     c550_g = ab_c550["median_gains"]["G"]
     c550_m = ab_c550["median_gains"]["M"]
@@ -936,62 +1062,7 @@ def build_dashboard_html(
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>InfiniEvoAgent v{ver_short} — Autonomous Evolution Dashboard</title>
 <style>
-  :root {{ --bg:#070d1a; --panel:#0f172a; --panel2:#111c33; --border:#1e293b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }}
-  * {{ box-sizing:border-box; }}
-  body {{ margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.5; }}
-  .wrap {{ max-width:1320px; margin:0 auto; padding:24px; }}
-  h1 {{ margin:0 0 6px; font-size:24px; font-weight:800; letter-spacing:-0.01em; }}
-  h2 {{ margin:0 0 12px; font-size:16px; font-weight:700; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }}
-  .sub {{ color:var(--muted); font-size:13px; margin-bottom:14px; }}
-  .trust-bar {{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px; }}
-  .trust-pill {{ font-size:11.5px; font-weight:600; padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:var(--panel); }}
-  .trust-pill.ok {{ border-color:rgba(34,197,94,0.45); background:rgba(34,197,94,0.12); color:#86efac; }}
-  .trust-pill.bad {{ border-color:rgba(239,68,68,0.5); background:rgba(239,68,68,0.15); color:#fca5a5; }}
-  .trust-pill.info {{ border-color:rgba(56,189,248,0.35); background:rgba(56,189,248,0.10); color:#bae6fd; }}
-  .grid {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(205px,1fr)); gap:14px; margin-bottom:18px; }}
-  .two-col {{ display:grid; grid-template-columns:1.2fr 1fr; gap:16px; margin-bottom:18px; }}
-  .two-col-eq {{ display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:18px; }}
-  @media (max-width:960px) {{ .two-col, .two-col-eq {{ grid-template-columns:1fr; }} }}
-  .card {{ background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:18px; }}
-  .grid .card, .two-col .card, .two-col-eq .card {{ margin-bottom:0; }}
-  .kpi {{ font-size:24px; font-weight:800; color:var(--accent); margin:4px 0; }}
-  .kpi-sub {{ font-size:12px; color:#cbd5e1; }}
-  .label {{ font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); font-weight:600; }}
-  .muted {{ color:var(--muted); }}
-  .muted-box {{ color:var(--muted); font-size:13px; padding:12px; background:var(--panel2); border-radius:8px; border:1px dashed var(--border); }}
-  table {{ width:100%; border-collapse:collapse; font-size:12.5px; }}
-  th,td {{ border-bottom:1px solid var(--border); padding:7px 9px; text-align:left; vertical-align:middle; }}
-  th {{ color:var(--muted); font-weight:600; font-size:11.5px; text-transform:uppercase; letter-spacing:0.04em; }}
-  .badge {{ display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; }}
-  .badge.pass {{ background:rgba(34,197,94,0.18); color:#86efac; }}
-  .badge.fail {{ background:rgba(239,68,68,0.18); color:#fca5a5; }}
-  .badge.warn {{ background:rgba(245,158,11,0.18); color:#fcd34d; }}
-  .badge.info {{ background:rgba(56,189,248,0.16); color:#bae6fd; }}
-  .layer-pill {{ display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; border:1px solid; }}
-  .chip {{ display:inline-block; padding:2px 7px; margin:2px 4px 2px 0; border-radius:6px; font-size:11px; background:#1e293b; color:#cbd5e1; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }}
-  .controls {{ display:flex; gap:7px; margin-bottom:12px; flex-wrap:wrap; }}
-  button {{ background:#162033; color:var(--fg); border:1px solid #334155; border-radius:8px; padding:5px 11px; cursor:pointer; font-size:12px; font-weight:600; }}
-  button:hover, button.active {{ border-color:var(--accent); background:rgba(56,189,248,0.15); color:#e0f2fe; }}
-  code {{ font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; color:#93c5fd; }}
-  .ucb-row {{ margin-top:10px; }}
-  .ucb-head {{ display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:4px; flex-wrap:wrap; gap:6px; }}
-  .bar-track {{ height:7px; background:#1e293b; border-radius:999px; overflow:hidden; }}
-  .bar-fill {{ height:100%; border-radius:999px; min-width:3px; }}
-  .mini-bar {{ height:4px; background:#1e293b; border-radius:999px; overflow:hidden; margin-top:3px; width:84px; }}
-  .mini-bar > div {{ height:100%; }}
-  .diff-card {{ border:1px solid var(--border); border-radius:10px; overflow:hidden; margin-bottom:12px; background:#091022; }}
-  .diff-head {{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 12px; background:#111c33; border-bottom:1px solid var(--border); font-size:12px; }}
-  .add-cnt {{ color:#86efac; font-weight:700; font-family:ui-monospace,monospace; }}
-  .del-cnt {{ color:#fca5a5; font-weight:700; font-family:ui-monospace,monospace; }}
-  .diff-body {{ max-height:300px; overflow:auto; padding:8px 0; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:11.5px; line-height:1.45; }}
-  .dl {{ padding:0 12px; white-space:pre; }}
-  .dl-add {{ background:rgba(34,197,94,0.14); color:#bbf7d0; }}
-  .dl-del {{ background:rgba(239,68,68,0.14); color:#fecaca; }}
-  .dl-hunk {{ background:rgba(56,189,248,0.12); color:#7dd3fc; font-weight:600; }}
-  .dl-meta {{ color:#64748b; }}
-  .l3-meta {{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }}
-  .l3-list {{ margin:0; padding-left:18px; font-size:12.5px; color:#cbd5e1; }}
-  .l3-list li {{ margin-bottom:6px; }}
+{_DASHBOARD_CSS}
 </style>
 </head>
 <body>
@@ -1092,45 +1163,7 @@ def build_dashboard_html(
   </div>
 </div>
 <script>
-var _activeRound = 'ALL';
-var _activeCat = 'ALL';
-var _activeStatus = 'ALL';
-function _applyGateFilters() {{
-  var rows = document.querySelectorAll('#gates-table tbody tr');
-  rows.forEach(function(r) {{
-    var okRnd = (_activeRound === 'ALL') || (r.getAttribute('data-round') === _activeRound);
-    var okCat = (_activeCat === 'ALL') || (r.getAttribute('data-cat') === _activeCat);
-    var okSt = (_activeStatus === 'ALL') || (r.getAttribute('data-status') === _activeStatus);
-    r.style.display = (okRnd && okCat && okSt) ? '' : 'none';
-  }});
-}}
-function filterGates(cat, status, btn) {{
-  _activeCat = cat;
-  _activeStatus = status;
-  if (btn) {{
-    document.querySelectorAll('#cat-controls button').forEach(function(b) {{ b.classList.remove('active'); }});
-    btn.classList.add('active');
-  }}
-  _applyGateFilters();
-}}
-function filterRound(rnd, btn) {{
-  _activeRound = rnd;
-  if (btn) {{
-    document.querySelectorAll('#round-controls button').forEach(function(b) {{ b.classList.remove('active'); }});
-    btn.classList.add('active');
-  }}
-  _applyGateFilters();
-}}
-function filterDiffs(filter, btn) {{
-  if (btn) {{
-    document.querySelectorAll('#diff-controls button').forEach(function(b) {{ b.classList.remove('active'); }});
-    btn.classList.add('active');
-  }}
-  document.querySelectorAll('#diff-list .diff-card').forEach(function(c) {{
-    var ok = (filter === 'ALL') || (filter === 'PROMOTED' && c.getAttribute('data-promoted') === '1') || (c.getAttribute('data-layer') === filter);
-    c.style.display = ok ? '' : 'none';
-  }});
-}}
+{_DASHBOARD_JS}
 </script>
 </body>
 </html>

@@ -26,12 +26,14 @@ from .rsibench.cleanroom import (
 
 
 def _cmd_verify_chain(args: argparse.Namespace) -> int:
+    """Verify the SHA-256 hash chain of a run directory or JSONL ledger."""
     ok, n_events, head = verify_hash_chain(args.run_dir)
     print(json.dumps({"ok": ok, "events": n_events, "head": head, "run_dir": str(args.run_dir)}))
     return 0 if ok else 2
 
 
 def _cmd_verify_ab(args: argparse.Namespace) -> int:
+    """Execute interleaved clean-room AB/BA evaluation with exact binomial sign tests."""
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     edge_script = repo_root / "edge" / "deploy_and_verify.sh"
     if args.edge_profile:
@@ -100,6 +102,20 @@ def _cmd_autotune(args: argparse.Namespace) -> int:
     return run_autotuner_cli(args.tune_args)
 
 
+def _gpu_visibility_env(device: str | None, gpu_id: int | None) -> dict[str, str]:
+    """Return the vendor-specific GPU/NPU visibility env var pinning `gpu_id`."""
+    if device is None or gpu_id is None:
+        return {}
+    dev_low = str(device).strip().lower()
+    env_by_vendor = {
+        "cuda": "CUDA_VISIBLE_DEVICES",
+        "metax": "MACA_VISIBLE_DEVICES",
+        "ascend": "ASCEND_RT_VISIBLE_DEVICES",
+    }
+    key = env_by_vendor.get(dev_low)
+    return {key: str(int(gpu_id))} if key else {}
+
+
 def _run_edge_probe_metrics(
     *,
     target_repo: pathlib.Path,
@@ -115,17 +131,11 @@ def _run_edge_probe_metrics(
     max_cache_len: int | None = None,
     repeats: int | None = None,
 ) -> dict[str, Any]:
+    """Run `edge/deploy_and_verify.sh` in an isolated subprocess and return its JSON report."""
     env_overrides: dict[str, str] = {"EDGE_INHERIT_DEFAULTS": "1" if inherit_defaults else "0"}
     if device is not None:
         env_overrides["EDGE_DEVICE_OVERRIDE"] = str(device)
-    if gpu_id is not None and device is not None:
-        dev_low = str(device).strip().lower()
-        if dev_low == "cuda":
-            env_overrides["CUDA_VISIBLE_DEVICES"] = str(int(gpu_id))
-        elif dev_low == "metax":
-            env_overrides["MACA_VISIBLE_DEVICES"] = str(int(gpu_id))
-        elif dev_low == "ascend":
-            env_overrides["ASCEND_RT_VISIBLE_DEVICES"] = str(int(gpu_id))
+    env_overrides.update(_gpu_visibility_env(device, gpu_id))
     if dtype is not None:
         env_overrides["EDGE_DTYPE_OVERRIDE"] = str(dtype)
     if max_cache_len is not None:
@@ -156,6 +166,7 @@ def _run_edge_probe_metrics(
 
 
 def _extract_metrics_from_edge_report(rep: dict[str, Any]) -> dict[str, float]:
+    """Normalize latency, throughput, VRAM, and host-RSS metrics from an edge probe report."""
     res = rep.get("results") or []
     ttfts = [float(r.get("ttft_ms", 0.0)) for r in res if r.get("ttft_ms")]
     tpots = [float(r.get("tpot_ms", 0.0)) for r in res if r.get("tpot_ms")]
@@ -179,6 +190,7 @@ def _extract_metrics_from_edge_report(rep: dict[str, Any]) -> dict[str, float]:
 
 
 def _tokens_match(base_rep: dict[str, Any], cand_rep: dict[str, Any]) -> tuple[bool, bool]:
+    """Check bit-exact greedy token-ID parity for both single-stream and batch-4 outputs."""
     br = [r.get("token_ids") for r in (base_rep.get("results") or [])]
     cr = [r.get("token_ids") for r in (cand_rep.get("results") or [])]
     b4_b = (base_rep.get("batch4") or {}).get("token_ids_per_prompt") or []
@@ -189,6 +201,7 @@ def _tokens_match(base_rep: dict[str, Any], cand_rep: dict[str, Any]) -> tuple[b
 
 
 def _cmd_run_rlcr(args: argparse.Namespace) -> int:
+    """Run the 3-stage Humanize RLCR evolution loop against a local InfiniLM server."""
     from skills.edge_autotuner.autotuner import synthesize_edge_profiles
     from skills.infini_wiki.wiki_cli import InfiniWiki
     from skills.profiler_report.report import render_compare_series
@@ -354,6 +367,7 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the unified `infinievo` CLI argument parser."""
     p = argparse.ArgumentParser(prog="infinievo", description=f"InfiniEvoAgent v{__version__}")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)

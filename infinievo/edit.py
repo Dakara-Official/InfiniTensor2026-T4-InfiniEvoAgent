@@ -48,6 +48,7 @@ class AppliedEdit:
 
 
 def sha256_bytes(data: bytes) -> str:
+    """Return the lowercase hex SHA-256 digest of raw bytes."""
     return hashlib.sha256(data).hexdigest()
 
 
@@ -66,6 +67,7 @@ def resolve_safe_path(repo_root: str | pathlib.Path, rel_path: str) -> pathlib.P
 
 
 def validate_python_ast(source: str, filename: str) -> None:
+    """Parse Python source strictly and raise EditPolicyError on syntax errors."""
     try:
         ast.parse(source, filename=filename)
     except SyntaxError as exc:
@@ -226,6 +228,19 @@ def validate_cpp_balanced_delimiters(source: str, filename: str) -> None:
         )
 
 
+def infer_edit_mode(item: dict[str, Any], *, strict: bool = False) -> str:
+    """Infer edit mode (`search_replace` | `line_range` | `unified_diff`) from a raw edit dict."""
+    raw_mode = str(item.get("mode") or "").strip().lower()
+    if raw_mode:
+        if strict or raw_mode in VALID_EDIT_MODES:
+            return raw_mode
+    if item.get("patch") or item.get("diff"):
+        return "unified_diff"
+    if item.get("start_line") is not None or item.get("end_line") is not None:
+        return "line_range"
+    return "search_replace"
+
+
 def parse_edit_hunks_from_raw(raw_edits: Iterable[Any]) -> list[EditHunk]:
     """Parse raw JSON edit dicts into validated `EditHunk` objects across all 3 edit modes."""
     hunks: list[EditHunk] = []
@@ -238,14 +253,7 @@ def parse_edit_hunks_from_raw(raw_edits: Iterable[Any]) -> list[EditHunk]:
         raw_patch = str(item.get("patch") or item.get("diff") or "")
         raw_start = item.get("start_line")
         raw_end = item.get("end_line")
-        raw_mode = str(item.get("mode") or "").strip().lower()
-        if not raw_mode:
-            if raw_patch:
-                raw_mode = "unified_diff"
-            elif raw_start is not None or raw_end is not None:
-                raw_mode = "line_range"
-            else:
-                raw_mode = "search_replace"
+        raw_mode = infer_edit_mode(item, strict=True)
         if raw_mode not in VALID_EDIT_MODES:
             raise EditPolicyError(f"Unsupported edit mode {raw_mode!r}; expected one of {sorted(VALID_EDIT_MODES)}")
 
@@ -585,6 +593,7 @@ def apply_edit_hunks(
 
 
 def git_diff_text(repo_root: str | pathlib.Path) -> str:
+    """Return the unstaged unified `git diff` output for `repo_root`."""
     proc = subprocess.run(
         ["git", "diff", "--no-color"],
         cwd=str(repo_root),
@@ -596,6 +605,7 @@ def git_diff_text(repo_root: str | pathlib.Path) -> str:
 
 
 def git_changed_files(repo_root: str | pathlib.Path) -> list[str]:
+    """Return sorted POSIX paths of modified or untracked files via `git status --porcelain`."""
     proc = subprocess.run(
         ["git", "status", "--porcelain"],
         cwd=str(repo_root),
@@ -614,5 +624,6 @@ def git_changed_files(repo_root: str | pathlib.Path) -> list[str]:
 
 
 def git_reset_hard_clean(repo_root: str | pathlib.Path, rev: str = "HEAD") -> None:
+    """Atomically restore `repo_root` to `rev` and purge untracked files."""
     subprocess.run(["git", "reset", "--hard", "-q", rev], cwd=str(repo_root), check=True)
     subprocess.run(["git", "clean", "-fdq"], cwd=str(repo_root), check=True)

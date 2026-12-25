@@ -2,7 +2,8 @@
 # InfiniEvoAgent v5.4 stop_model.sh — verify process identity, terminate PGID, and confirm full release
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOG_DIR="${MODEL_LOG_DIR:-$HERE/runtime}"
+REPO_ROOT="$(cd "$HERE/.." && pwd)"
+LOG_DIR="${MODEL_LOG_DIR:-$REPO_ROOT/.runtime/server}"
 PID_FILE="$LOG_DIR/server.pid"
 
 if [ ! -f "$PID_FILE" ]; then

@@ -1,4 +1,4 @@
-"""Comprehensive unit & integration test suite for InfiniEvoAgent v5.0.
+"""Core unit & integration test suite for InfiniEvoAgent (Humanize, KDA & RSIBench-Infra).
 
 Covers:
   - Humanize frozen PlanContract & SHA-256 immutability (7 tests)
@@ -32,9 +32,8 @@ from infinievo.backend import (
     strip_thinking_blocks,
     validate_loopback_url,
 )
-from infinievo.edit import EditHunk, EditPolicyError, apply_edit_hunks
+from infinievo.edit import EditHunk, apply_edit_hunks
 from infinievo.humanize.contract import (
-    PlanContract,
     create_plan_contract,
     freeze_contract,
     load_contract,
@@ -43,7 +42,7 @@ from infinievo.humanize.contract import (
 from infinievo.humanize.gates import ALL_GATE_IDS, GateContext, evaluate_all_24_gates
 from infinievo.humanize.ledger import EventLedger, verify_hash_chain
 from infinievo.humanize.preflight import PreFlightRecord, run_preflight_gate
-from infinievo.humanize.rlcr_loop import EvaluationOutcome, RLCRConfig, RLCREngine, ReviewerVerdict
+from infinievo.humanize.rlcr_loop import EvaluationOutcome, RLCRConfig, RLCREngine
 from infinievo.rsibench.action_space import classify_rsibench_layer, run_incremental_build
 from infinievo.rsibench.cleanroom import (
     compute_composite_gains,
@@ -55,7 +54,7 @@ from infinievo.rsibench.cleanroom import (
 from skills.edge_autotuner.autotuner import recommend_edge_dispatch, synthesize_edge_profiles
 from skills.infini_wiki.wiki_cli import InfiniWiki
 from skills.profiler_report.adapters import parse_infini_ops_trace, profile_with_adapter
-from skills.profiler_report.report import auto_link_wiki_cards, generate_profiler_report, render_compare_series
+from skills.profiler_report.report import generate_profiler_report, render_compare_series
 
 
 def _init_temp_git_repo(repo_dir: pathlib.Path) -> str:

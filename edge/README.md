@@ -63,3 +63,14 @@ EDGE_INHERIT_DEFAULTS=1 bash edge/deploy_and_verify.sh \
 | **MetaX C550 (MACA 3.10.2.6)** | Paged BF16 (`edge_c550_lowvram.env`, `EDGE_INHERIT_DEFAULTS=1`) | **`34,336 → 18,208 MiB` (`-46.97%` / `-16,128 MiB`)** | `245.53 → 247.39 tok/s` (`+0.76%`) | **`384/384` tokens bit-exact** |
 | **ARM64 `aarch64` Pure-CPU** | Native `InfiniRT` + `InfiniOps` (`openEuler`, GCC 12.3) | `libinfinirt.so` `157 KiB`, `libinfiniops.so` `2.1 MiB` (12 CPU ops) | Native build verified | `ldd` zero NPU/GPU/Torch; patch apply PASS |
 | **x86_64 Pure-CPU** | Native `InfiniRT` + `InfiniOps` | `libinfinirt.so` `130 KiB`, `libinfiniops.so` `2.0 MiB` | Native build verified | `ldd` zero GPU/Torch |
+
+---
+
+## Edge `W4` Quantization & `Qwen3.8-27B` Readiness
+
+Per the `2026-12-16` / `2026-12-22` Track 4 official notices, edge targets support **`W4` quantization** and **`Qwen3.8-27B`** is designated for the final stage (official `Qwen3.8-27B` weights and upstream `InfiniLM` architecture support are pending release as of mid-term). Using the curated zero-Torch operator manifest [`ops_nvidia_w4.json`](ops_nvidia_w4.json) (`-DBUILD_NVIDIA_W4_MARLIN=ON`), we verified two Marlin `W4A16` baselines on NVIDIA Blackwell ([`../records/w4_qwen35_readiness.json`](../records/w4_qwen35_readiness.json)):
+
+- **`Qwen/Qwen3-8B-AWQ`** (`W4A16`, evolved `num_blocks=64`, `ldd_zero_torch=true`): **`13,281 MiB`** peak VRAM (`-62.03%`, clearing the **`16GB` edge tier** by `+2,283.8 MiB`), **`166.02 tok/s`** BS=1 (`2.11×`), **`649.50 tok/s`** Batch-4 (`2.07×`).
+- **`QuantTrio/Qwen3.5-27B-AWQ`** (`27B` hybrid GatedDeltaNet `W4A16`, `ldd_zero_torch=true`): **`52.58 tok/s`** BS=1, **`174.88 tok/s`** Batch-4, `141,485 nvidia` ops / `0` torch.
+
+All `edge/` build, deploy, and conformance scripts are model-agnostic and ready to target `Qwen3.8-27B` (`BF16`/`W4`) as soon as upstream support and weights are released.

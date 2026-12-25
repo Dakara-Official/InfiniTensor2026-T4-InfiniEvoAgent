@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-command offline verification for InfiniEvoAgent v5.4 repository.
+"""One-command offline verification for the InfiniEvoAgent repository.
 
 Checks:
   1. SHA256SUMS.txt 100% file integrity (UTF-8 no-BOM LF, zero missing/untracked)
@@ -7,7 +7,7 @@ Checks:
   3. Signed HONOR_CODE.md integrity (verbatim official Sections 1-4 + team signature)
   4. Python AST syntax check across all .py files
   5. InfiniWiki YAML schema & zero dead cross-card links
-  6. Full v5.4 Humanize x KDA x RSIBench-Infra test suite under -W error::ResourceWarning
+  6. Full Humanize x KDA x RSIBench-Infra test suite under -W error::ResourceWarning
   7. Cryptographic SHA-256 hash chain verification on records/ (597) and records/v54_live_pro6000/ (113)
   8. Relative markdown link integrity & public-repo secret/local-path safety
 """
@@ -107,14 +107,14 @@ def main() -> int:
         if not wj.get("ok") or wj.get("cards", 0) < 8:
             errors.append(f"Unexpected InfiniWiki validate output: {wj}")
 
-    # 6. Full v5.4 unit & integration tests under -B -W error::ResourceWarning
+    # 6. Full unit & integration tests under -B -W error::ResourceWarning
     u = subprocess.run(
         [sys.executable, "-B", "-W", "error::ResourceWarning", "-m", "unittest", "discover", "-s", "tests", "-v"],
         cwd=str(ROOT), env=env, capture_output=True, text=True,
     )
     m_tests = re.search(r"Ran (\d+) tests", u.stderr)
     n_tests = int(m_tests.group(1)) if m_tests else 0
-    if u.returncode != 0 or n_tests < 160 or "\nOK" not in u.stderr:
+    if u.returncode != 0 or n_tests < 162 or "\nOK" not in u.stderr:
         errors.append(f"Unit tests failed (rc={u.returncode}, ran={n_tests}): {u.stderr[-500:]}")
 
     # 7. Live cryptographic SHA-256 chain verification (MetaX C550 trajectory + PRO 6000 v5.4 compounding RLCR)

@@ -1,4 +1,4 @@
-# InfiniEvoAgent v5.3 control plane (infinievo/ and skills/) uses Python >=3.10 stdlib only.
+# InfiniEvoAgent control plane (infinievo/ and skills/) uses Python >=3.10 stdlib only.
 # Zero external cloud LLM SDKs or non-loopback network clients are permitted.
 #
 # Optional test runner:

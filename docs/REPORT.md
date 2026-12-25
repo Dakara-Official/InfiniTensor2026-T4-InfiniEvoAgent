@@ -1,4 +1,4 @@
-# InfiniEvoAgent v5.4 — Technical & Verification Report
+# InfiniEvoAgent — Technical & Verification Report
 
 > **2026 Autumn InfiniTensor Competition · Track 4 (Agent Track) · Problem #2: Edge Inference Engine Self-Evolving Agent**
 >
@@ -11,13 +11,13 @@
 
 ## 1. Architecture: `Humanize × KDA × RSIBench-Infra`
 
-`InfiniEvoAgent v5.4` is implemented in pure Python `>=3.10` stdlib with a strict acyclic module DAG (`edit`/`backend`/`ledger` → `rsibench` → `humanize` → `cli`) and **100% Rule-1 locality** (every Builder and Reviewer LLM call routes exclusively to local self-hosted `InfiniLM` on `127.0.0.1`, enforced by loopback URL validation, proxy/redirect stripping, and `infinievo/_guard/sitecustomize.py`):
+`InfiniEvoAgent` is implemented in pure Python `>=3.10` stdlib with a strict acyclic module DAG (`edit`/`backend`/`ledger` → `rsibench` → `humanize` → `cli`) and **100% Rule-1 locality** (every Builder and Reviewer LLM call routes exclusively to local self-hosted `InfiniLM` on `127.0.0.1`, enforced by loopback URL validation, proxy/redirect stripping, and `infinievo/_guard/sitecustomize.py`):
 
 | Pillar | Modules | Core Capabilities |
 | :--- | :--- | :--- |
 | **Humanize Judgement Engineering** | [`../infinievo/humanize/`](../infinievo/humanize/) | SHA-256 frozen `PlanContract`, Plan-Comprehension Pre-Flight Gate, **24 Deterministic Mechanical Gates**, strict Dual-Role **Builder ↔ Independent Reviewer** RLCR Markov loop (fresh isolated sessions, zero Builder CoT leakage, mechanical override), SHA-256 `EventLedger`, factual `observed_engine_config` carry + automatic `vram → decode` bottleneck shift once `<= 23,000 MiB`, scoped `grep` / byte-budgeted `read_files` / no-op & duplicate-diff guards / zero-delta diagnostics |
 | **KDA Modular Skills** | [`../skills/`](../skills/) | Schema-validated `InfiniWiki` (`8` `L1`/`L2` cards + SHA-256-gated `L3` empirical card distillation, `0` dead links), chip-agnostic `profiler_report` (`nvidia_nvml_trace`, `metax_mxsmi_trace`, `ascend_msprof`, `cpu_edge_proc` + `Profiler ↔ Wiki` auto-linking + layer-aware `compare-series`), Stage-3 `edge_autotuner` + `24GB/16GB/12GB` VRAM conformance suite |
-| **RSIBench-Infra Full-Stack Protocol** | [`../infinievo/rsibench/`](../infinievo/rsibench/), [`../infinievo/edit.py`](../infinievo/edit.py), [`../infinievo/cli.py`](../infinievo/cli.py), [`../docker/`](../docker/) | Explicit 3-layer action space (`engine` / `kernel` / `build_runtime`), **Multi-Mode Targeted Kernel Editor** (`search_replace` + `line_range` w/ anchor & hunk caps + pure-stdlib `unified_diff` + lexer-aware C++/CUDA balanced delimiter validator), truncation-aware 1.5× completion recovery (`4096`/`6144` tokens), **3D Pareto Frontier `(Speedup, VRAM, Accuracy)` UCB1 Archive**, `wait_for_gpu_quiet()` before `check_gpu_preflight_idle()` race fix, clean-room interleaved `verify-ab` CLI (vendor GPU pinning, `*_OVERRIDE` propagation, `inner_repeats` median timing, fail-closed drift guard) + immutable `.so` rollback, deterministic `5.4.0` OCI edge layer packaging, zero-CDN offline HTML dashboard (`scripts/render_dashboard.py`), and 1-command live campaign runner (`scripts/run_multilayer_pro6000.sh`) |
+| **RSIBench-Infra Full-Stack Protocol** | [`../infinievo/rsibench/`](../infinievo/rsibench/), [`../infinievo/edit.py`](../infinievo/edit.py), [`../infinievo/cli.py`](../infinievo/cli.py), [`../docker/`](../docker/) | Explicit 3-layer action space (`engine` / `kernel` / `build_runtime`), **Multi-Mode Targeted Kernel Editor** (`search_replace` + `line_range` w/ anchor & hunk caps + pure-stdlib `unified_diff` + lexer-aware C++/CUDA balanced delimiter validator), truncation-aware 1.5× completion recovery (`4096`/`6144` tokens), **3D Pareto Frontier `(Speedup, VRAM, Accuracy)` UCB1 Archive**, `wait_for_gpu_quiet()` before `check_gpu_preflight_idle()` race fix, clean-room interleaved `verify-ab` CLI (vendor GPU pinning, `*_OVERRIDE` propagation, `inner_repeats` median timing, fail-closed drift guard) + immutable `.so` rollback, deterministic `5.4.0` OCI edge layer packaging, zero-CDN offline HTML dashboard (`scripts/render_dashboard.py`), canonical entrypoint trio (`scripts/install.sh`, `scripts/start_model.sh`, `scripts/run_agent.sh`), and 1-command live campaign runner (`scripts/run_multilayer_pro6000.sh`) |
 
 ---
 
@@ -77,14 +77,15 @@ Applying [`../artifacts/final_cumulative.patch`](../artifacts/final_cumulative.p
 
 ---
 
-## 5. Four-Platform Edge Deployment & Finals (`qwen3_5` 27B / Marlin `W4A16`)
+## 5. Four-Platform Edge Deployment & Official Model Alignment (`Qwen3.8-27B` / Edge `W4`)
 
+- **Official Model & Edge `W4` Alignment (`2026-12-16` / `2026-12-22` Notices)**: Per organizer announcements, **`Qwen3.8-27B`** is the designated final-stage model and **edge `W4` quantization** is supported for edge deployment targets. At mid-term submission, upstream `InfiniLM` does not yet implement `Qwen3.8-27B` and official weights are unreleased. We therefore validate the full 100%-local 27B hybrid-attention `W4A16` loop today on **`QuantTrio/Qwen3.5-27B-AWQ`** (`52.58 tok/s` BS=1, `ldd_zero_torch=true`) and verify edge `W4` deployment with **`Qwen3-8B-AWQ`** (`13,281 MiB`, `16GB` edge PASS `+2,283.8 MiB`). `InfiniEvoAgent`, `scripts/start_model.sh` (auto `--awq`/`--gptq` + backend/GPU detection), `scripts/run_agent.sh`, and `skills/edge_autotuner` are 100% model-agnostic for immediate drop-in switch once `Qwen3.8-27B` and upstream `InfiniLM` support land.
 - **4-Platform Edge Matrix** ([`../edge/edge_verification_summary.json`](../edge/edge_verification_summary.json)):
-  - **NVIDIA RTX PRO 6000 Blackwell**: Paged BF16 `34,660 → 18,532 MiB` (`-46.53%`, `384/384` bit-exact; `v5.4` compounded R11 reaches **`16,804 MiB` `-51.52%`**); static FP16 `edge_cuda_jetson.env`: `16,516 MiB`, `77.36 tok/s`.
+  - **NVIDIA RTX PRO 6000 Blackwell**: Paged BF16 `34,660 → 18,532 MiB` (`-46.53%`, `384/384` bit-exact; live compounded R11 reaches **`16,804 MiB` `-51.52%`**); static FP16 `edge_cuda_jetson.env`: `16,516 MiB`, `77.36 tok/s`.
   - **MetaX C550 Low-VRAM**: `edge_c550_lowvram.env` `34,336 → 18,208 MiB` (`-46.97%`), `245.53 → 247.39 tok/s` (`+0.76%`), `384/384` bit-exact.
   - **ARM64 `aarch64` Pure-CPU (`openEuler`, GCC 12.3)**: `libinfinirt.so` (`157 KiB`) + `libinfiniops.so` (`2.1 MiB`, 12 CPU ops), `ldd` zero GPU/NPU/Torch.
   - **x86_64 Pure-CPU**: `libinfinirt.so` (`130 KiB`) + `libinfiniops.so` (`2.0 MiB`), `ldd` zero GPU/Torch.
-- **Finals `qwen3_5` + Zero-Torch Marlin `W4A16`** ([`../records/w4_qwen35_readiness.json`](../records/w4_qwen35_readiness.json)):
+- **Zero-Torch `qwen3_5` 27B & Marlin `W4A16` Measurements** ([`../records/w4_qwen35_readiness.json`](../records/w4_qwen35_readiness.json)):
   - **`QuantTrio/Qwen3.5-27B-AWQ`** (`27B` hybrid GatedDeltaNet + Marlin `W4A16`, `ldd_zero_torch=true`): `load_s=6.707 s`, BS=1 **`52.58 tok/s`**, Batch-4 **`174.88 tok/s`**, `39,889 MiB`, **`141,485 nvidia` ops** / `0` torch.
   - **`Qwen/Qwen3.5-0.8B`**: **`203.39 tok/s`**, `19,202` `nvidia` ops + `158` scalar `cpu` ops.
   - **`Qwen/Qwen3-8B-AWQ`** + evolved `num_blocks=64` (`ldd_zero_torch=true`): BS=1 **`166.02 tok/s` (`2.11×`)**, Batch-4 **`649.50 tok/s` (`2.07×`)**, **VRAM `13,281 MiB` (`-62.03%`, `16GB` edge tier PASS `+2,283.8 MiB`)**.
@@ -97,4 +98,4 @@ Applying [`../artifacts/final_cumulative.patch`](../artifacts/final_cumulative.p
 - **Two Canonical Unbroken SHA-256 Hash Chains (`710` Verified Events)**:
   - **Live PRO 6000 2-Step Compounding RLCR (`records/v54_live_pro6000/events.jsonl`)**: `113` events, `627,758` local 27B tokens, `1,084.59 s`, `0` truncations, `0` false `G-PERF-01`, `head=fa2988dc...`, `ok=true`.
   - **Cross-Vendor MetaX C550 Campaign (`records/trajectory.jsonl` + `records/all_22_chains_summary.json`)**: Primary `597`-event chain verified live (`head=a3f0338b...`, `ok=true`); full `22/22` historical waves total `7,558` events, `2,559` local calls, `18,168,144` tokens, and `25,870.4 s` local compute with zero external APIs.
-- **One-Command Offline Verification**: `python3 -B scripts/verify_repo.py` + `pytest -q -W error` verify `SHA256SUMS.txt` `100%`, `0` duplicates, verbatim signed `HONOR_CODE.md`, Python AST, `8/8` InfiniWiki cards (`0` dead links), all `160/160` zero-warning unit & integration tests, both cryptographic hash chains (`113 + 597 = 710` events), zero-CDN offline HTML dashboard integrity, and link/secret hygiene.
+- **One-Command Offline Verification**: `python3 -B scripts/verify_repo.py` + `pytest -q -W error` verify `SHA256SUMS.txt` `100%`, `0` duplicates, verbatim signed `HONOR_CODE.md`, Python AST, `8/8` InfiniWiki cards (`0` dead links), all `162/162` zero-warning unit & integration tests, both cryptographic hash chains (`113 + 597 = 710` events), zero-CDN offline HTML dashboard integrity, and link/secret hygiene.

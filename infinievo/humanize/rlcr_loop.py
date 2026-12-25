@@ -42,6 +42,7 @@ from ..edit import (
     git_changed_files,
     git_diff_text,
     git_reset_hard_clean,
+    infer_edit_mode,
     parse_edit_hunks_from_raw,
 )
 from ..rsibench.action_space import classify_rsibench_layer
@@ -391,23 +392,6 @@ class RLCREngine:
                     }
         return out, meta, numbered
 
-    def _read_requested_files(
-        self,
-        rel_paths: list[str],
-        *,
-        start_line: int = 1,
-        max_lines: int = 400,
-    ) -> dict[str, str]:
-        out, _ = self._read_requested_files_with_meta(rel_paths, start_line=start_line, max_lines=max_lines)
-        return out
-
-    @staticmethod
-    def _format_line_numbered(slice_text: str, start_line: int) -> str:
-        """Render a compact 1-indexed line-numbered view for targeted line_range edits."""
-        if not slice_text:
-            return ""
-        return "\n".join(f"{start_line + i:4d} | {ln}" for i, ln in enumerate(slice_text.splitlines()))
-
     def _collect_target_snippets(
         self,
         max_files: int = 4,
@@ -445,14 +429,8 @@ class RLCREngine:
 
     @staticmethod
     def _infer_edit_mode(item: dict[str, Any]) -> str:
-        raw_mode = str(item.get("mode") or "").strip().lower()
-        if raw_mode in ("search_replace", "line_range", "unified_diff"):
-            return raw_mode
-        if item.get("patch") or item.get("diff"):
-            return "unified_diff"
-        if item.get("start_line") is not None or item.get("end_line") is not None:
-            return "line_range"
-        return "search_replace"
+        """Delegate edit mode inference to shared `infinievo.edit.infer_edit_mode`."""
+        return infer_edit_mode(item)
 
     @staticmethod
     def _edit_signature(raw_edits: list[Any]) -> str:
@@ -633,6 +611,529 @@ class RLCREngine:
             out.write_text("", encoding="utf-8", newline="\n")
         return out
 
+    def _build_builder_initial_payload(
+        self,
+        *,
+        contract_sha: str,
+        baseline_profile: dict[str, Any],
+        wiki_cards: list[dict[str, Any]],
+        ucb_guidance: dict[str, Any],
+        rec_layer: str,
+        prior_critique: str,
+        attempt_history: list[dict[str, Any]],
+        repo_index: list[str],
+        snippets: dict[str, str],
+        numbered_snippets: dict[str, str],
+    ) -> dict[str, Any]:
+        """Assemble the structured Builder initial prompt payload for one RLCR round."""
+        contract = self.cfg.contract
+        layer_focus_note = (
+            f"RSIBench Pareto UCB1 recommends exploring layer='{rec_layer}' this round "
+            f"(allowed prefixes for '{rec_layer}': {list(LAYER_ALLOWED_PREFIXES.get(rec_layer, ()))}). "
+            "Explore a genuinely different optimization lever rather than repeating prior no-op/rolled-back edits. "
+        )
+        payload: dict[str, Any] = {
+            "task": (
+                layer_focus_note
+                + "Before proposing edits, you may run read-only inspection turns (up to 4 turns): "
+                '{"action":"grep","pattern":"<symbol_or_regex>","path_prefix":"optional/dir"} to locate where '
+                "defaults/symbols are defined or overridden across files, and "
+                '{"action":"read_files","files":["rel/path"],"start_line":1,"numbered":true} to read verbatim + '
+                "line-numbered source windows (check file_meta.total_lines for large files!). "
+                "Keep edits COMPACT and TARGETED (<=40 lines per hunk; NEVER regenerate whole files!): "
+                "you may use mode='search_replace' (old_text/new_text), mode='line_range' "
+                "(start_line, end_line, expected_anchor, new_text — ideal for C++/CUDA kernel edits!), "
+                "or mode='unified_diff' (standard @@ unified patch). "
+                "When ready, reply with preflight+edits matching required_json_schema."
+            ),
+            "frozen_contract": contract.canonical_payload(),
+            "contract_sha256": contract_sha,
+            "baseline_profile": baseline_profile,
+            "wiki_cards": wiki_cards[:4],
+            "pareto_ucb_guidance": ucb_guidance,
+            "prior_reviewer_critique": prior_critique,
+            "attempt_history": attempt_history[-6:],
+            "repo_file_index": repo_index,
+            "target_files": snippets,
+            "required_json_schema": {
+                "preflight": {
+                    "contract_sha_ack": "first 12+ hex chars of contract_sha256",
+                    "target_device_ack": contract.target_device,
+                    "allowed_layers_ack": list(contract.allowed_layers),
+                    "inspected_files": ["relative/path"],
+                    "baseline_hotspot_ack": "measured bottleneck and numeric metric value from baseline_profile (>=12 chars, e.g. 'vram peak_vram_mib=<val>')",
+                    "hypothesis": "concrete falsifiable optimization claim (>=20 chars)",
+                    "selected_layer": "engine|kernel|build_runtime",
+                    "wiki_cards_consulted": ["card_id"],
+                },
+                "edits": [
+                    {
+                        "mode": "search_replace|line_range|unified_diff",
+                        "path": "relative/path",
+                        "old_text": "exact existing snippet (for search_replace)",
+                        "new_text": "replacement snippet (for search_replace or line_range)",
+                        "replace_all": False,
+                        "start_line": "1-indexed int (for line_range)",
+                        "end_line": "1-indexed inclusive int (for line_range)",
+                        "expected_anchor": "short verbatim anchor substring inside [start_line..end_line] (for line_range)",
+                        "patch": "unified diff string with @@ headers (for unified_diff)",
+                    }
+                ],
+            },
+        }
+        if numbered_snippets:
+            payload["line_numbered_target_files"] = numbered_snippets
+        return payload
+
+    def _run_builder_turn_loop(
+        self,
+        *,
+        round_idx: int,
+        builder_sid: str,
+        rec_layer: str,
+        round_temp: float,
+        round_max_tokens: int,
+        init_payload: dict[str, Any],
+        seen_files: set[str],
+        rejected_edit_sigs: set[str],
+    ) -> tuple[dict[str, Any], Any]:
+        """Run up to 5 interactive Builder turns with read-only inspection and in-turn guards."""
+        builder_messages: list[dict[str, str]] = [
+            {"role": "system", "content": BUILDER_SYSTEM_PROMPT},
+            {"role": "user", "content": json.dumps(init_payload, ensure_ascii=False)},
+        ]
+        proposal: dict[str, Any] = {}
+        b_rec = None
+        for inspect_turn in range(5):
+            proposal, b_rec = self.backend.chat_json(
+                builder_messages,
+                role="builder",
+                session_id=builder_sid,
+                temperature=round_temp,
+                max_tokens=round_max_tokens,
+            )
+            if b_rec.truncated_retry:
+                self.ledger.append(
+                    "builder_truncation_recovery",
+                    round=round_idx,
+                    turn=inspect_turn + 1,
+                    recovered=True,
+                    completion_tokens=b_rec.completion_tokens,
+                )
+            act = str(proposal.get("action", "")).lower()
+            if act == "grep" and inspect_turn < 4:
+                pat = str(proposal.get("pattern", ""))
+                ppref = str(proposal.get("path_prefix", ""))
+                hits = self._grep_allowed_files(pat, path_prefix=ppref)
+                self.ledger.append(
+                    "builder_grep",
+                    round=round_idx,
+                    turn=inspect_turn + 1,
+                    pattern=pat,
+                    path_prefix=ppref,
+                    match_count=len(hits),
+                )
+                remaining_inspect = 3 - inspect_turn
+                grep_instr = (
+                    "FINAL TURN (0 inspection turns left): do NOT call grep/read_files again; "
+                    "emit your complete preflight+edits JSON matching required_json_schema now."
+                    if remaining_inspect == 0
+                    else "Use read_files with start_line near a match to inspect verbatim + line-numbered code, or emit your compact preflight+edits JSON."
+                )
+                builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                builder_messages.append(
+                    {
+                        "role": "user",
+                        "content": json.dumps(
+                            {
+                                "grep_matches": hits,
+                                "remaining_inspection_turns": remaining_inspect,
+                                "instruction": grep_instr,
+                            },
+                            ensure_ascii=False,
+                        ),
+                    }
+                )
+                continue
+            if act == "read_files" and inspect_turn < 4:
+                raw_req = proposal.get("files") or []
+                req_files = [raw_req] if isinstance(raw_req, str) else list(raw_req)
+                try:
+                    start_ln = max(1, int(proposal.get("start_line") or 1))
+                except (TypeError, ValueError):
+                    start_ln = 1
+                want_num = bool(proposal.get("numbered", False))
+                fetched, fmeta, exact_numbered = self._read_requested_files_detailed(req_files, start_line=start_ln, max_lines=220)
+                seen_files.update(fetched.keys())
+                self.ledger.append("builder_inspect", round=round_idx, turn=inspect_turn + 1, files=list(fetched.keys()), start_line=start_ln)
+                numbered_out = {
+                    k: exact_numbered[k]
+                    for k in fetched
+                    if k in exact_numbered and (want_num or pathlib.Path(k).suffix.lower() in CPP_EXTENSIONS)
+                }
+                # Never duplicate the exact same file text in both fetched_files and line_numbered_files
+                raw_out = {k: v for k, v in fetched.items() if k not in numbered_out}
+                remaining_inspect = 3 - inspect_turn
+                read_instr = (
+                    "FINAL TURN (0 inspection turns left): do NOT call grep/read_files again; "
+                    "emit your complete preflight+edits JSON matching required_json_schema now "
+                    "(prefer mode='line_range' with start_line/end_line/expected_anchor for line_numbered_files, "
+                    "or verbatim old_text for fetched_files)."
+                    if remaining_inspect == 0
+                    else (
+                        "Emit either another grep/read_files request or a compact preflight+edits JSON "
+                        "(prefer mode='line_range' with start_line/end_line/expected_anchor for line_numbered_files, "
+                        "or verbatim old_text for fetched_files)."
+                    )
+                )
+                payload_reply: dict[str, Any] = {
+                    "file_meta": fmeta,
+                    "remaining_inspection_turns": remaining_inspect,
+                    "instruction": read_instr,
+                }
+                if raw_out:
+                    payload_reply["fetched_files"] = raw_out
+                if numbered_out:
+                    payload_reply["line_numbered_files"] = numbered_out
+                builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                builder_messages.append({"role": "user", "content": json.dumps(payload_reply, ensure_ascii=False)})
+                continue
+
+            raw_edits_preview = proposal.get("edits") or []
+            if (not isinstance(raw_edits_preview, list) or not raw_edits_preview) and inspect_turn < 4:
+                self.ledger.append("builder_empty_edits_redirect", round=round_idx, turn=inspect_turn + 1)
+                builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                builder_messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            'Your JSON had empty edits=[]. If you need to investigate why a prior edit had no '
+                            'metric effect or locate callers/overrides across files, reply ONLY with '
+                            '{"action":"grep","pattern":"<symbol>"} or '
+                            '{"action":"read_files","files":["rel/path"],"start_line":1,"numbered":true}; '
+                            "otherwise emit >=1 compact edit hunk."
+                        ),
+                    }
+                )
+                continue
+            if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
+                all_noop = all(
+                    isinstance(e, dict) and self._is_noop_or_comment_only_edit(e)
+                    for e in raw_edits_preview
+                )
+                has_identical = any(
+                    isinstance(e, dict)
+                    and self._infer_edit_mode(e) == "search_replace"
+                    and str(e.get("old_text", "")) == str(e.get("new_text", ""))
+                    and str(e.get("old_text", "")) != ""
+                    for e in raw_edits_preview
+                )
+                if all_noop or has_identical:
+                    self.ledger.append("builder_noop_edit_redirect", round=round_idx, turn=inspect_turn + 1)
+                    builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                    builder_messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "No-op / comment-only edit guard: your proposed hunk(s) did not change any "
+                                "executable code (identical text or comment/whitespace-only change). "
+                                "Propose a genuine executable optimization (memory allocation, runtime config/dispatch, "
+                                f"or kernel execution — use grep/read_files to inspect another file in layer='{rec_layer}') "
+                                "and re-emit your compact preflight+edits JSON."
+                            ),
+                        }
+                    )
+                    continue
+                cand_sig = self._edit_signature(raw_edits_preview)
+                if cand_sig in rejected_edit_sigs:
+                    self.ledger.append(
+                        "builder_duplicate_diff_redirect",
+                        round=round_idx,
+                        turn=inspect_turn + 1,
+                        edit_sig=cand_sig,
+                    )
+                    builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                    builder_messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Duplicate-diff guard: this exact edit ({cand_sig}) already rolled back in a "
+                                "prior round (see attempt_history). Do NOT re-submit an identical rejected edit; "
+                                "consult wiki_cards or use grep/read_files to inspect downstream callers/constructors "
+                                "and propose a genuinely different edit."
+                            ),
+                        }
+                    )
+                    continue
+                missing_grounding = self._unverified_edit_paths(raw_edits_preview, seen_files)
+                if missing_grounding:
+                    fetched_all: dict[str, str] = {}
+                    fmeta_all: dict[str, dict[str, int]] = {}
+                    numbered_all: dict[str, str] = {}
+                    for rel_need, hint_start in missing_grounding[:3]:
+                        f_one, m_one, n_one = self._read_requested_files_detailed([rel_need], start_line=hint_start, max_lines=160)
+                        fmeta_all.update(m_one)
+                        for k, v in f_one.items():
+                            if k in n_one and pathlib.Path(k).suffix.lower() in CPP_EXTENSIONS:
+                                numbered_all[k] = n_one[k]
+                            else:
+                                fetched_all[k] = v
+                    seen_files.update(fetched_all.keys())
+                    seen_files.update(numbered_all.keys())
+                    self.ledger.append(
+                        "builder_auto_read",
+                        round=round_idx,
+                        turn=inspect_turn + 1,
+                        files=sorted(set(fetched_all.keys()) | set(numbered_all.keys())),
+                    )
+                    builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                    auto_payload: dict[str, Any] = {
+                        "file_meta": fmeta_all,
+                        "instruction": (
+                            "Read-before-edit guard: one or more target files were unread or snippet/anchor "
+                            "did not match verbatim. Use line_numbered_files with mode='line_range' "
+                            "(start_line, end_line, expected_anchor, new_text) or copy old_text verbatim "
+                            "from fetched_files, and re-emit your compact preflight+edits JSON."
+                        ),
+                    }
+                    if fetched_all:
+                        auto_payload["fetched_files"] = fetched_all
+                    if numbered_all:
+                        auto_payload["line_numbered_files"] = numbered_all
+                    builder_messages.append({"role": "user", "content": json.dumps(auto_payload, ensure_ascii=False)})
+                    continue
+                ambig = self._ambiguous_edit_details(raw_edits_preview)
+                if ambig:
+                    self.ledger.append("builder_ambiguous_edit_redirect", round=round_idx, turn=inspect_turn + 1, matches=ambig)
+                    builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                    builder_messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Ambiguous snippet in {', '.join(ambig)}; set \"replace_all\": true on the edit "
+                                "object to update all identical occurrences consistently, or use mode='line_range' "
+                                "with exact start_line/end_line, and re-emit your preflight+edits JSON."
+                            ),
+                        }
+                    )
+                    continue
+            break
+        return proposal, b_rec
+
+    def _evaluate_gates_and_review(
+        self,
+        *,
+        round_idx: int,
+        round_dir: pathlib.Path,
+        contract_sha: str,
+        clean_start: bool,
+        changed_files: list[str],
+        diff_text: str,
+        builder_sid: str,
+        outcome: EvaluationOutcome,
+    ) -> tuple[GateReport, ReviewerVerdict, str, list[str]]:
+        """Run all 24 deterministic gates, invoke an isolated Reviewer, and enforce mechanical overrides."""
+        contract = self.cfg.contract
+        ws = self.cfg.workspace_dir
+        reviewer_sid = self.backend.new_isolated_session_id(f"reviewer-r{round_idx:02d}")
+        live_ok, live_events, _ = self.ledger.verify_live()
+
+        pre_review_ctx = GateContext(
+            contract=contract,
+            contract_expected_sha256=contract_sha,
+            workspace_dir=ws,
+            round_dir=round_dir,
+            target_repo_dir=self.cfg.target_repo,
+            changed_files=changed_files,
+            diff_text=diff_text,
+            clean_round_start=clean_start,
+            build_ok=outcome.build_ok,
+            build_detail=outcome.build_detail,
+            ldd_has_torch=outcome.ldd_has_torch,
+            oracle_prompts_passed=outcome.oracle_prompts_passed,
+            oracle_prompts_total=outcome.oracle_prompts_total,
+            oracle_bit_exact=outcome.oracle_bit_exact,
+            dynamic_seq_len_passed=outcome.dynamic_seq_len_passed,
+            batch1_and_batch4_parity=outcome.batch1_and_batch4_parity,
+            zero_nan_crash_oom=outcome.zero_nan_crash_oom,
+            baseline_quality_non_regression=outcome.baseline_quality_non_regression,
+            gpu_preflight_idle=outcome.gpu_preflight_idle,
+            paired_ab_completed=outcome.paired_ab_completed,
+            paired_ab_pairs=outcome.paired_ab_pairs,
+            vram_peak_tracked=outcome.vram_peak_tracked,
+            baseline_metrics=outcome.baseline_metrics,
+            candidate_metrics=outcome.candidate_metrics,
+            gains=outcome.gains,
+            ledger_chain_ok=live_ok,
+            ledger_events=live_events,
+            llm_endpoint=self.backend.base_url,
+            builder_session_id=builder_sid,
+            reviewer_session_id=reviewer_sid,
+            reviewer_saw_builder_cot=False,
+            patch_apply_check_ok=outcome.patch_apply_check_ok,
+            edge_oci_ready=outcome.edge_oci_ready,
+        )
+        gate_report: GateReport = evaluate_all_24_gates(pre_review_ctx)
+        (round_dir / "gates_24.json").write_text(
+            json.dumps(gate_report.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        self.ledger.append("gates_24_evaluated", round=round_idx, **gate_report.to_dict())
+
+        # Reviewer receives ONLY diff + 24-gate report + oracle/profiler deltas (NO Builder CoT!)
+        reviewer_payload = {
+            "round": round_idx,
+            "git_diff": diff_text[:6000],
+            "gates_24_report": gate_report.to_dict(),
+            "evaluation_summary": outcome.to_summary_dict(),
+            "contract_promotion_criteria": {
+                "min_composite_gain": contract.min_composite_gain,
+                "min_memory_gain": contract.min_memory_gain,
+                "oracle_require_bit_exact": contract.oracle_require_bit_exact,
+            },
+        }
+        try:
+            rev_obj, r_rec = self.backend.chat_json(
+                [
+                    {"role": "system", "content": REVIEWER_SYSTEM_PROMPT},
+                    {"role": "user", "content": json.dumps(reviewer_payload, ensure_ascii=False)},
+                ],
+                role="reviewer",
+                session_id=reviewer_sid,
+                temperature=0.0,
+            )
+            raw_verdict = str(rev_obj.get("verdict", "REJECT")).strip().upper()
+            verdict = ReviewerVerdict(raw_verdict) if raw_verdict in ReviewerVerdict._value2member_map_ else ReviewerVerdict.REJECT
+            critique = str(rev_obj.get("critique", ""))
+            risk_flags = list(rev_obj.get("risk_flags") or [])
+        except Exception as exc:
+            verdict = ReviewerVerdict.REJECT
+            critique = f"Reviewer parse error: {exc}"
+            risk_flags = ["REVIEWER_PARSE_ERROR"]
+            r_rec = None
+
+        # HARD HUMANIZE INVARIANT: Mechanical 24 gates ALWAYS override LLM optimism!
+        overridden = False
+        if verdict == ReviewerVerdict.COMPLETE and not gate_report.all_passed:
+            verdict = ReviewerVerdict.REVISE
+            overridden = True
+            critique = (
+                f"Mechanical gate override: cannot COMPLETE while failed_gates="
+                f"{[g.gate_id for g in gate_report.failed_gates]}. {critique}"
+            )
+        security_block_gates = frozenset({"G-STATE-01", "G-STATE-02", "G-AUDIT-01", "G-AUDIT-02", "G-AUDIT-03"})
+        failed_gate_ids = {g.gate_id for g in gate_report.failed_gates}
+        if (
+            verdict == ReviewerVerdict.BLOCK
+            and not outcome.build_ok
+            and not (failed_gate_ids & security_block_gates)
+        ):
+            verdict = ReviewerVerdict.REJECT
+            overridden = True
+            critique = (
+                "Mechanical verdict guard: downgraded BLOCK->REJECT on routine build error "
+                "(zero security/contract/audit violations); rolling back cleanly to continue evolution. "
+                f"{critique}"
+            )
+
+        self.ledger.append(
+            "reviewer_verdict",
+            round=round_idx,
+            reviewer_session_id=reviewer_sid,
+            verdict=verdict.value,
+            mechanical_override=overridden,
+            critique=critique,
+            risk_flags=risk_flags,
+            tokens=r_rec.total_tokens if r_rec else 0,
+        )
+        return gate_report, verdict, critique, risk_flags
+
+    def _compute_cumulative_gains(
+        self,
+        v0_baseline: dict[str, Any],
+        parent_cum_gains: dict[str, float],
+        outcome: EvaluationOutcome,
+    ) -> dict[str, Any]:
+        """Compute cumulative gains vs v0_baseline (directly from metrics when available, else compounded)."""
+        contract = self.cfg.contract
+        req_keys = (
+            ("tpot_short_ms", "decode_short_tok_s", "peak_rss_mib")
+            if contract.target_device == "cpu"
+            else ("tpot_short_ms", "decode_short_tok_s", "peak_vram_mib")
+        )
+        has_canonical_metrics = all(
+            (float(v0_baseline.get(k) or 0.0) > 0.0 and float(outcome.candidate_metrics.get(k) or 0.0) > 0.0)
+            for k in req_keys
+        )
+        if has_canonical_metrics:
+            from ..rsibench.cleanroom import compute_composite_gains
+
+            return compute_composite_gains(v0_baseline, outcome.candidate_metrics, device=contract.target_device)
+        return {
+            "L": round(parent_cum_gains["L"] * float(outcome.gains.get("L", 1.0)), 4),
+            "T": round(parent_cum_gains["T"] * float(outcome.gains.get("T", 1.0)), 4),
+            "M": round(parent_cum_gains["M"] * float(outcome.gains.get("M", 1.0)), 4),
+            "G": round(parent_cum_gains["G"] * float(outcome.gains.get("G", 1.0)), 4),
+        }
+
+    def _attribute_effective_layer(self, changed_files: list[str], fallback_layer: str) -> tuple[str, set[str]]:
+        """Mechanically attribute the RSIBench layer strictly from actual edited file paths."""
+        allowed = self.cfg.contract.allowed_layers
+        touched_layers = {classify_rsibench_layer(f) for f in changed_files}
+        for candidate in ("kernel", "build_runtime", "engine"):
+            if candidate in touched_layers and candidate in allowed:
+                return candidate, touched_layers
+        return (fallback_layer or allowed[0]), touched_layers
+
+    def _finalize_stage3(
+        self,
+        *,
+        contract_sha: str,
+        rounds_executed: int,
+        accepted_commits: list[str],
+        final_state: str,
+        series_metrics: list[dict[str, Any]],
+        baseline_profile: dict[str, Any],
+        archive: ParetoArchive,
+    ) -> RLCRRunSummary:
+        """Stage 3: save Pareto archive, export cumulative patch, synthesize edge profiles, and seal ledger."""
+        ws = self.cfg.workspace_dir
+        contract = self.cfg.contract
+        archive.save(ws / "pareto_archive.json")
+        patch_path = self._export_cumulative_patch()
+        autotune_out: dict[str, Any] = {}
+        if self.autotuner_fn is not None:
+            autotune_out = self.autotuner_fn(baseline_profile, ws / "edge_autotuned")
+        self.ledger.append(
+            "stage3_autotune_export",
+            accepted_commits=accepted_commits,
+            cumulative_patch=str(patch_path),
+            autotune=autotune_out,
+        )
+        fin = self.ledger.finalize(
+            run_id=contract.run_id,
+            final_state=final_state,
+            accepted_commits=accepted_commits,
+            total_tokens=self.backend.total_tokens,
+            total_llm_s=self.backend.total_latency_s,
+        )
+        summary = RLCRRunSummary(
+            run_id=contract.run_id,
+            contract_sha256=contract_sha,
+            rounds_executed=rounds_executed,
+            accepted_commits=accepted_commits,
+            final_state=final_state,
+            cumulative_patch_path=str(patch_path),
+            ledger_head=fin["head"],
+            ledger_events=fin["events"],
+            series_metrics=series_metrics,
+            total_tokens=self.backend.total_tokens,
+            total_llm_s=self.backend.total_latency_s,
+        )
+        (ws / "run_summary.json").write_text(
+            json.dumps(summary.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        return summary
+
     def run(self) -> RLCRRunSummary:
         """Execute Stage 1 (Research) -> Stage 2 (RLCR Iterate) -> Stage 3 (Autotune & Export)."""
         ws = self.cfg.workspace_dir
@@ -728,292 +1229,31 @@ class RLCREngine:
                 max_tokens=round_max_tokens,
             )
 
-            # 2A. Builder Multi-Turn Read-Only Inspection + Plan-Comprehension PreFlight + Proposal
-            layer_focus_note = (
-                f"RSIBench Pareto UCB1 recommends exploring layer='{rec_layer}' this round "
-                f"(allowed prefixes for '{rec_layer}': {list(LAYER_ALLOWED_PREFIXES.get(rec_layer, ()))}). "
-                "Explore a genuinely different optimization lever rather than repeating prior no-op/rolled-back edits. "
+            # 2A. Builder Multi-Turn Inspection + Proposal
+            init_payload = self._build_builder_initial_payload(
+                contract_sha=contract_sha,
+                baseline_profile=baseline_profile,
+                wiki_cards=wiki_cards,
+                ucb_guidance=ucb_guidance,
+                rec_layer=rec_layer,
+                prior_critique=prior_critique,
+                attempt_history=attempt_history,
+                repo_index=repo_index,
+                snippets=snippets,
+                numbered_snippets=numbered_snippets,
             )
-            init_payload: dict[str, Any] = {
-                "task": (
-                    layer_focus_note
-                    + "Before proposing edits, you may run read-only inspection turns (up to 4 turns): "
-                    '{"action":"grep","pattern":"<symbol_or_regex>","path_prefix":"optional/dir"} to locate where '
-                    "defaults/symbols are defined or overridden across files, and "
-                    '{"action":"read_files","files":["rel/path"],"start_line":1,"numbered":true} to read verbatim + '
-                    "line-numbered source windows (check file_meta.total_lines for large files!). "
-                    "Keep edits COMPACT and TARGETED (<=40 lines per hunk; NEVER regenerate whole files!): "
-                    "you may use mode='search_replace' (old_text/new_text), mode='line_range' "
-                    "(start_line, end_line, expected_anchor, new_text — ideal for C++/CUDA kernel edits!), "
-                    "or mode='unified_diff' (standard @@ unified patch). "
-                    "When ready, reply with preflight+edits matching required_json_schema."
-                ),
-                "frozen_contract": contract.canonical_payload(),
-                "contract_sha256": contract_sha,
-                "baseline_profile": baseline_profile,
-                "wiki_cards": wiki_cards[:4],
-                "pareto_ucb_guidance": ucb_guidance,
-                "prior_reviewer_critique": prior_critique,
-                "attempt_history": attempt_history[-6:],
-                "repo_file_index": repo_index,
-                "target_files": snippets,
-                "required_json_schema": {
-                    "preflight": {
-                        "contract_sha_ack": "first 12+ hex chars of contract_sha256",
-                        "target_device_ack": contract.target_device,
-                        "allowed_layers_ack": list(contract.allowed_layers),
-                        "inspected_files": ["relative/path"],
-                        "baseline_hotspot_ack": "measured bottleneck and numeric metric value from baseline_profile (>=12 chars, e.g. 'vram peak_vram_mib=<val>')",
-                        "hypothesis": "concrete falsifiable optimization claim (>=20 chars)",
-                        "selected_layer": "engine|kernel|build_runtime",
-                        "wiki_cards_consulted": ["card_id"],
-                    },
-                    "edits": [
-                        {
-                            "mode": "search_replace|line_range|unified_diff",
-                            "path": "relative/path",
-                            "old_text": "exact existing snippet (for search_replace)",
-                            "new_text": "replacement snippet (for search_replace or line_range)",
-                            "replace_all": False,
-                            "start_line": "1-indexed int (for line_range)",
-                            "end_line": "1-indexed inclusive int (for line_range)",
-                            "expected_anchor": "short verbatim anchor substring inside [start_line..end_line] (for line_range)",
-                            "patch": "unified diff string with @@ headers (for unified_diff)",
-                        }
-                    ],
-                },
-            }
-            if numbered_snippets:
-                init_payload["line_numbered_target_files"] = numbered_snippets
-            builder_messages: list[dict[str, str]] = [
-                {"role": "system", "content": BUILDER_SYSTEM_PROMPT},
-                {"role": "user", "content": json.dumps(init_payload, ensure_ascii=False)},
-            ]
-            proposal: dict[str, Any] = {}
-            b_rec = None
             seen_files: set[str] = set(snippets.keys()) | set(numbered_snippets.keys())
             try:
-                for inspect_turn in range(5):
-                    proposal, b_rec = self.backend.chat_json(
-                        builder_messages,
-                        role="builder",
-                        session_id=builder_sid,
-                        temperature=round_temp,
-                        max_tokens=round_max_tokens,
-                    )
-                    if b_rec.truncated_retry:
-                        self.ledger.append(
-                            "builder_truncation_recovery",
-                            round=round_idx,
-                            turn=inspect_turn + 1,
-                            recovered=True,
-                            completion_tokens=b_rec.completion_tokens,
-                        )
-                    act = str(proposal.get("action", "")).lower()
-                    if act == "grep" and inspect_turn < 4:
-                        pat = str(proposal.get("pattern", ""))
-                        ppref = str(proposal.get("path_prefix", ""))
-                        hits = self._grep_allowed_files(pat, path_prefix=ppref)
-                        self.ledger.append(
-                            "builder_grep",
-                            round=round_idx,
-                            turn=inspect_turn + 1,
-                            pattern=pat,
-                            path_prefix=ppref,
-                            match_count=len(hits),
-                        )
-                        remaining_inspect = 3 - inspect_turn
-                        grep_instr = (
-                            "FINAL TURN (0 inspection turns left): do NOT call grep/read_files again; "
-                            "emit your complete preflight+edits JSON matching required_json_schema now."
-                            if remaining_inspect == 0
-                            else "Use read_files with start_line near a match to inspect verbatim + line-numbered code, or emit your compact preflight+edits JSON."
-                        )
-                        builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                        builder_messages.append(
-                            {
-                                "role": "user",
-                                "content": json.dumps(
-                                    {
-                                        "grep_matches": hits,
-                                        "remaining_inspection_turns": remaining_inspect,
-                                        "instruction": grep_instr,
-                                    },
-                                    ensure_ascii=False,
-                                ),
-                            }
-                        )
-                        continue
-                    if act == "read_files" and inspect_turn < 4:
-                        raw_req = proposal.get("files") or []
-                        req_files = [raw_req] if isinstance(raw_req, str) else list(raw_req)
-                        try:
-                            start_ln = max(1, int(proposal.get("start_line") or 1))
-                        except (TypeError, ValueError):
-                            start_ln = 1
-                        want_num = bool(proposal.get("numbered", False))
-                        fetched, fmeta, exact_numbered = self._read_requested_files_detailed(req_files, start_line=start_ln, max_lines=220)
-                        seen_files.update(fetched.keys())
-                        self.ledger.append("builder_inspect", round=round_idx, turn=inspect_turn + 1, files=list(fetched.keys()), start_line=start_ln)
-                        numbered_out = {
-                            k: exact_numbered[k]
-                            for k in fetched
-                            if k in exact_numbered and (want_num or pathlib.Path(k).suffix.lower() in CPP_EXTENSIONS)
-                        }
-                        # Never duplicate the exact same file text in both fetched_files and line_numbered_files
-                        raw_out = {k: v for k, v in fetched.items() if k not in numbered_out}
-                        remaining_inspect = 3 - inspect_turn
-                        read_instr = (
-                            "FINAL TURN (0 inspection turns left): do NOT call grep/read_files again; "
-                            "emit your complete preflight+edits JSON matching required_json_schema now "
-                            "(prefer mode='line_range' with start_line/end_line/expected_anchor for line_numbered_files, "
-                            "or verbatim old_text for fetched_files)."
-                            if remaining_inspect == 0
-                            else (
-                                "Emit either another grep/read_files request or a compact preflight+edits JSON "
-                                "(prefer mode='line_range' with start_line/end_line/expected_anchor for line_numbered_files, "
-                                "or verbatim old_text for fetched_files)."
-                            )
-                        )
-                        payload_reply: dict[str, Any] = {
-                            "file_meta": fmeta,
-                            "remaining_inspection_turns": remaining_inspect,
-                            "instruction": read_instr,
-                        }
-                        if raw_out:
-                            payload_reply["fetched_files"] = raw_out
-                        if numbered_out:
-                            payload_reply["line_numbered_files"] = numbered_out
-                        builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                        builder_messages.append({"role": "user", "content": json.dumps(payload_reply, ensure_ascii=False)})
-                        continue
-                    # Humanize empty-edit in-turn redirect: guide Builder to grep/read_files instead of burning round
-                    raw_edits_preview = proposal.get("edits") or []
-                    if (not isinstance(raw_edits_preview, list) or not raw_edits_preview) and inspect_turn < 4:
-                        self.ledger.append("builder_empty_edits_redirect", round=round_idx, turn=inspect_turn + 1)
-                        builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                        builder_messages.append(
-                            {
-                                "role": "user",
-                                "content": (
-                                    'Your JSON had empty edits=[]. If you need to investigate why a prior edit had no '
-                                    'metric effect or locate callers/overrides across files, reply ONLY with '
-                                    '{"action":"grep","pattern":"<symbol>"} or '
-                                    '{"action":"read_files","files":["rel/path"],"start_line":1,"numbered":true}; '
-                                    "otherwise emit >=1 compact edit hunk."
-                                ),
-                            }
-                        )
-                        continue
-                    # Humanize no-op / comment-only edit in-turn redirect: prevent wasting a round on zero executable delta
-                    if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
-                        all_noop = all(
-                            isinstance(e, dict) and self._is_noop_or_comment_only_edit(e)
-                            for e in raw_edits_preview
-                        )
-                        has_identical = any(
-                            isinstance(e, dict)
-                            and self._infer_edit_mode(e) == "search_replace"
-                            and str(e.get("old_text", "")) == str(e.get("new_text", ""))
-                            and str(e.get("old_text", "")) != ""
-                            for e in raw_edits_preview
-                        )
-                        if all_noop or has_identical:
-                            self.ledger.append("builder_noop_edit_redirect", round=round_idx, turn=inspect_turn + 1)
-                            builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                            builder_messages.append(
-                                {
-                                    "role": "user",
-                                    "content": (
-                                        "No-op / comment-only edit guard: your proposed hunk(s) did not change any "
-                                        "executable code (identical text or comment/whitespace-only change). "
-                                        "Propose a genuine executable optimization (memory allocation, runtime config/dispatch, "
-                                        f"or kernel execution — use grep/read_files to inspect another file in layer='{rec_layer}') "
-                                        "and re-emit your compact preflight+edits JSON."
-                                    ),
-                                }
-                            )
-                            continue
-                    # Humanize duplicate-rejected-diff guard: block identical retries in-turn
-                    if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
-                        cand_sig = self._edit_signature(raw_edits_preview)
-                        if cand_sig in rejected_edit_sigs:
-                            self.ledger.append(
-                                "builder_duplicate_diff_redirect",
-                                round=round_idx,
-                                turn=inspect_turn + 1,
-                                edit_sig=cand_sig,
-                            )
-                            builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                            builder_messages.append(
-                                {
-                                    "role": "user",
-                                    "content": (
-                                        f"Duplicate-diff guard: this exact edit ({cand_sig}) already rolled back in a "
-                                        "prior round (see attempt_history). Do NOT re-submit an identical rejected edit; "
-                                        "consult wiki_cards or use grep/read_files to inspect downstream callers/constructors "
-                                        "and propose a genuinely different edit."
-                                    ),
-                                }
-                            )
-                            continue
-                    # Humanize read-before-edit safeguard: auto-supply verbatim + line-numbered file text if Builder guessed
-                    if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
-                        missing_grounding = self._unverified_edit_paths(raw_edits_preview, seen_files)
-                        if missing_grounding:
-                            fetched_all: dict[str, str] = {}
-                            fmeta_all: dict[str, dict[str, int]] = {}
-                            numbered_all: dict[str, str] = {}
-                            for rel_need, hint_start in missing_grounding[:3]:
-                                f_one, m_one, n_one = self._read_requested_files_detailed([rel_need], start_line=hint_start, max_lines=160)
-                                fmeta_all.update(m_one)
-                                for k, v in f_one.items():
-                                    if k in n_one and pathlib.Path(k).suffix.lower() in CPP_EXTENSIONS:
-                                        numbered_all[k] = n_one[k]
-                                    else:
-                                        fetched_all[k] = v
-                            seen_files.update(fetched_all.keys())
-                            seen_files.update(numbered_all.keys())
-                            self.ledger.append(
-                                "builder_auto_read",
-                                round=round_idx,
-                                turn=inspect_turn + 1,
-                                files=sorted(set(fetched_all.keys()) | set(numbered_all.keys())),
-                            )
-                            builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                            auto_payload: dict[str, Any] = {
-                                "file_meta": fmeta_all,
-                                "instruction": (
-                                    "Read-before-edit guard: one or more target files were unread or snippet/anchor "
-                                    "did not match verbatim. Use line_numbered_files with mode='line_range' "
-                                    "(start_line, end_line, expected_anchor, new_text) or copy old_text verbatim "
-                                    "from fetched_files, and re-emit your compact preflight+edits JSON."
-                                ),
-                            }
-                            if fetched_all:
-                                auto_payload["fetched_files"] = fetched_all
-                            if numbered_all:
-                                auto_payload["line_numbered_files"] = numbered_all
-                            builder_messages.append({"role": "user", "content": json.dumps(auto_payload, ensure_ascii=False)})
-                            continue
-                    # Humanize ambiguous-snippet in-turn redirect: offer replace_all=true or more context
-                    if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
-                        ambig = self._ambiguous_edit_details(raw_edits_preview)
-                        if ambig:
-                            self.ledger.append("builder_ambiguous_edit_redirect", round=round_idx, turn=inspect_turn + 1, matches=ambig)
-                            builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                            builder_messages.append(
-                                {
-                                    "role": "user",
-                                    "content": (
-                                        f"Ambiguous snippet in {', '.join(ambig)}; set \"replace_all\": true on the edit "
-                                        "object to update all identical occurrences consistently, or use mode='line_range' "
-                                        "with exact start_line/end_line, and re-emit your preflight+edits JSON."
-                                    ),
-                                }
-                            )
-                            continue
-                    break
+                proposal, b_rec = self._run_builder_turn_loop(
+                    round_idx=round_idx,
+                    builder_sid=builder_sid,
+                    rec_layer=rec_layer,
+                    round_temp=round_temp,
+                    round_max_tokens=round_max_tokens,
+                    init_payload=init_payload,
+                    seen_files=seen_files,
+                    rejected_edit_sigs=rejected_edit_sigs,
+                )
                 consecutive_builder_errors = 0
             except JSONTruncationError as exc:
                 consecutive_builder_errors += 1
@@ -1112,118 +1352,17 @@ class RLCREngine:
                 json.dumps(outcome.to_summary_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
             )
 
-            # 2D. Independent Reviewer (STRICTLY FRESH SESSION — ZERO BUILDER CoT!)
-            reviewer_sid = self.backend.new_isolated_session_id(f"reviewer-r{round_idx:02d}")
-            live_ok, live_events, _ = self.ledger.verify_live()
-
-            pre_review_ctx = GateContext(
-                contract=contract,
-                contract_expected_sha256=contract_sha,
-                workspace_dir=ws,
+            # 2D. 24 Deterministic Mechanical Gates + Independent Reviewer
+            gate_report, verdict, critique, _risk_flags = self._evaluate_gates_and_review(
+                round_idx=round_idx,
                 round_dir=round_dir,
-                target_repo_dir=self.cfg.target_repo,
+                contract_sha=contract_sha,
+                clean_start=clean_start,
                 changed_files=changed_files,
                 diff_text=diff_text,
-                clean_round_start=clean_start,
-                build_ok=outcome.build_ok,
-                build_detail=outcome.build_detail,
-                ldd_has_torch=outcome.ldd_has_torch,
-                oracle_prompts_passed=outcome.oracle_prompts_passed,
-                oracle_prompts_total=outcome.oracle_prompts_total,
-                oracle_bit_exact=outcome.oracle_bit_exact,
-                dynamic_seq_len_passed=outcome.dynamic_seq_len_passed,
-                batch1_and_batch4_parity=outcome.batch1_and_batch4_parity,
-                zero_nan_crash_oom=outcome.zero_nan_crash_oom,
-                baseline_quality_non_regression=outcome.baseline_quality_non_regression,
-                gpu_preflight_idle=outcome.gpu_preflight_idle,
-                paired_ab_completed=outcome.paired_ab_completed,
-                paired_ab_pairs=outcome.paired_ab_pairs,
-                vram_peak_tracked=outcome.vram_peak_tracked,
-                baseline_metrics=outcome.baseline_metrics,
-                candidate_metrics=outcome.candidate_metrics,
-                gains=outcome.gains,
-                ledger_chain_ok=live_ok,
-                ledger_events=live_events,
-                llm_endpoint=self.backend.base_url,
-                builder_session_id=builder_sid,
-                reviewer_session_id=reviewer_sid,
-                reviewer_saw_builder_cot=False,
-                patch_apply_check_ok=outcome.patch_apply_check_ok,
-                edge_oci_ready=outcome.edge_oci_ready,
+                builder_sid=builder_sid,
+                outcome=outcome,
             )
-            gate_report: GateReport = evaluate_all_24_gates(pre_review_ctx)
-            (round_dir / "gates_24.json").write_text(
-                json.dumps(gate_report.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-            )
-            self.ledger.append("gates_24_evaluated", round=round_idx, **gate_report.to_dict())
-
-            # Reviewer receives ONLY diff + 24-gate report + oracle/profiler deltas (NO Builder CoT!)
-            reviewer_payload = {
-                "round": round_idx,
-                "git_diff": diff_text[:6000],
-                "gates_24_report": gate_report.to_dict(),
-                "evaluation_summary": outcome.to_summary_dict(),
-                "contract_promotion_criteria": {
-                    "min_composite_gain": contract.min_composite_gain,
-                    "min_memory_gain": contract.min_memory_gain,
-                    "oracle_require_bit_exact": contract.oracle_require_bit_exact,
-                },
-            }
-            try:
-                rev_obj, r_rec = self.backend.chat_json(
-                    [
-                        {"role": "system", "content": REVIEWER_SYSTEM_PROMPT},
-                        {"role": "user", "content": json.dumps(reviewer_payload, ensure_ascii=False)},
-                    ],
-                    role="reviewer",
-                    session_id=reviewer_sid,
-                    temperature=0.0,
-                )
-                raw_verdict = str(rev_obj.get("verdict", "REJECT")).strip().upper()
-                verdict = ReviewerVerdict(raw_verdict) if raw_verdict in ReviewerVerdict._value2member_map_ else ReviewerVerdict.REJECT
-                critique = str(rev_obj.get("critique", ""))
-                risk_flags = list(rev_obj.get("risk_flags") or [])
-            except Exception as exc:
-                verdict = ReviewerVerdict.REJECT
-                critique = f"Reviewer parse error: {exc}"
-                risk_flags = ["REVIEWER_PARSE_ERROR"]
-                r_rec = None
-
-            # HARD HUMANIZE INVARIANT: Mechanical 24 gates ALWAYS override LLM optimism!
-            overridden = False
-            if verdict == ReviewerVerdict.COMPLETE and not gate_report.all_passed:
-                verdict = ReviewerVerdict.REVISE
-                overridden = True
-                critique = (
-                    f"Mechanical gate override: cannot COMPLETE while failed_gates="
-                    f"{[g.gate_id for g in gate_report.failed_gates]}. {critique}"
-                )
-            security_block_gates = frozenset({"G-STATE-01", "G-STATE-02", "G-AUDIT-01", "G-AUDIT-02", "G-AUDIT-03"})
-            failed_gate_ids = {g.gate_id for g in gate_report.failed_gates}
-            if (
-                verdict == ReviewerVerdict.BLOCK
-                and not outcome.build_ok
-                and not (failed_gate_ids & security_block_gates)
-            ):
-                verdict = ReviewerVerdict.REJECT
-                overridden = True
-                critique = (
-                    "Mechanical verdict guard: downgraded BLOCK->REJECT on routine build error "
-                    "(zero security/contract/audit violations); rolling back cleanly to continue evolution. "
-                    f"{critique}"
-                )
-
-            self.ledger.append(
-                "reviewer_verdict",
-                round=round_idx,
-                reviewer_session_id=reviewer_sid,
-                verdict=verdict.value,
-                mechanical_override=overridden,
-                critique=critique,
-                risk_flags=risk_flags,
-                tokens=r_rec.total_tokens if r_rec else 0,
-            )
-
             attempt_history.append(
                 {
                     "round": round_idx,
@@ -1244,37 +1383,10 @@ class RLCREngine:
                 if outcome.oracle_prompts_total > 0
                 else 0.0
             )
-            inc_l = float(outcome.gains.get("L", 1.0))
-            inc_t = float(outcome.gains.get("T", 1.0))
-            inc_m = float(outcome.gains.get("M", 1.0))
             inc_g = float(outcome.gains.get("G", 1.0))
-            req_keys = ("tpot_short_ms", "decode_short_tok_s", "peak_rss_mib") if contract.target_device == "cpu" else ("tpot_short_ms", "decode_short_tok_s", "peak_vram_mib")
-            has_canonical_metrics = all(
-                (float(v0_baseline.get(k) or 0.0) > 0.0 and float(outcome.candidate_metrics.get(k) or 0.0) > 0.0)
-                for k in req_keys
-            )
-            if has_canonical_metrics:
-                from ..rsibench.cleanroom import compute_composite_gains
-
-                cum_gains = compute_composite_gains(v0_baseline, outcome.candidate_metrics, device=contract.target_device)
-            else:
-                cum_gains = {
-                    "L": round(parent_cum_gains["L"] * inc_l, 4),
-                    "T": round(parent_cum_gains["T"] * inc_t, 4),
-                    "M": round(parent_cum_gains["M"] * inc_m, 4),
-                    "G": round(parent_cum_gains["G"] * inc_g, 4),
-                }
-
-            # Mechanically attribute layer strictly from actual changed files (prevents false layer claims)
-            touched_layers = {classify_rsibench_layer(f) for f in changed_files}
-            if "kernel" in touched_layers and "kernel" in contract.allowed_layers:
-                effective_layer = "kernel"
-            elif "build_runtime" in touched_layers and "build_runtime" in contract.allowed_layers:
-                effective_layer = "build_runtime"
-            elif "engine" in touched_layers and "engine" in contract.allowed_layers:
-                effective_layer = "engine"
-            else:
-                effective_layer = pf_rec.selected_layer or contract.allowed_layers[0]
+            inc_m = float(outcome.gains.get("M", 1.0))
+            cum_gains = self._compute_cumulative_gains(v0_baseline, parent_cum_gains, outcome)
+            effective_layer, touched_layers = self._attribute_effective_layer(changed_files, pf_rec.selected_layer)
 
             entry_commit = ""
             if promoted_flag:
@@ -1365,38 +1477,12 @@ class RLCREngine:
             self.ledger.append("pareto_archive_updated", round=round_idx, **archive.select_next_parent_and_layer())
 
         # ================= STAGE 3: AUTOTUNE & EXPORT =================
-        archive.save(ws / "pareto_archive.json")
-        patch_path = self._export_cumulative_patch()
-        autotune_out: dict[str, Any] = {}
-        if self.autotuner_fn is not None:
-            autotune_out = self.autotuner_fn(baseline_profile, ws / "edge_autotuned")
-        self.ledger.append(
-            "stage3_autotune_export",
-            accepted_commits=accepted_commits,
-            cumulative_patch=str(patch_path),
-            autotune=autotune_out,
-        )
-        fin = self.ledger.finalize(
-            run_id=contract.run_id,
-            final_state=final_state,
-            accepted_commits=accepted_commits,
-            total_tokens=self.backend.total_tokens,
-            total_llm_s=self.backend.total_latency_s,
-        )
-        summary = RLCRRunSummary(
-            run_id=contract.run_id,
-            contract_sha256=contract_sha,
+        return self._finalize_stage3(
+            contract_sha=contract_sha,
             rounds_executed=rounds_executed,
             accepted_commits=accepted_commits,
             final_state=final_state,
-            cumulative_patch_path=str(patch_path),
-            ledger_head=fin["head"],
-            ledger_events=fin["events"],
             series_metrics=series_metrics,
-            total_tokens=self.backend.total_tokens,
-            total_llm_s=self.backend.total_latency_s,
+            baseline_profile=baseline_profile,
+            archive=archive,
         )
-        (ws / "run_summary.json").write_text(
-            json.dumps(summary.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
-        return summary

@@ -1,4 +1,4 @@
-"""Unit & integration test suite for InfiniEvoAgent v5.3/v5.4 upgrades (tests 119-160).
+"""Unit & integration test suite for multi-mode kernel edits, RLCR hardening & live evidence (tests 119-162).
 
 Covers:
   - Compact `line_range` edit mode (anchor guard, bounds check, max_hunk_lines cap, atomic rollback)
@@ -1711,6 +1711,70 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
             bad_doc = build_dashboard_html(ROOT, run_dir=bad_dir)
             self.assertIn("SHA-256 CHAIN VERIFICATION FAILED", bad_doc)
             self.assertNotIn("SHA-256 CHAIN VERIFIED", bad_doc)
+
+    def test_161_start_model_and_run_agent_scripts_portable_and_compliant(self):
+        """Canonical entrypoint scripts are portable (zero hardcoded /data/contest paths) and multi-backend compliant."""
+        start_txt = (ROOT / "scripts" / "start_model.sh").read_text(encoding="utf-8")
+        for tok in (
+            "nvidia-smi",
+            "mx-smi",
+            "GPU_ID",
+            "CUDA_VISIBLE_DEVICES",
+            "MACA_VISIBLE_DEVICES",
+            "--awq",
+            "--gptq",
+            "REQUIRE_ZERO_TORCH",
+            "127.0.0.1",
+            "${WORKDIR:-$REPO_ROOT/.runtime}",
+        ):
+            self.assertIn(tok, start_txt)
+        self.assertNotIn("/data/contest/t4-agent-p2", start_txt)
+
+        agent_txt = (ROOT / "scripts" / "run_agent.sh").read_text(encoding="utf-8")
+        for tok in (
+            "--target-repo",
+            "--deps-prefix",
+            "--model-path",
+            "--output-dir",
+            "--device",
+            "--gpu-id",
+            "--edge-profile",
+            "--rounds",
+            "--layers",
+            "--require-zero-torch",
+            "--help",
+            "-m infinievo run",
+            "verify-chain",
+            "INFINIEVO_LOCAL_ONLY=1",
+        ):
+            self.assertIn(tok, agent_txt)
+        self.assertNotIn("/data/contest/t4-agent-p2", agent_txt)
+
+        for rel in ("scripts/env.sh", "scripts/stop_model.sh", "scripts/reproduce_cleanroom_ab_and_edge.sh"):
+            txt = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("/data/contest/t4-agent-p2", txt)
+
+    def test_162_official_script_trio_records_readme_and_infer_edit_mode(self):
+        """Official script trio + records/README.md exist, redundant PR doc/legacy script removed, and shared infer_edit_mode works."""
+        from infinievo.edit import infer_edit_mode
+
+        for rel in ("scripts/install.sh", "scripts/start_model.sh", "scripts/run_agent.sh", "records/README.md"):
+            self.assertTrue((ROOT / rel).is_file(), f"Missing required file: {rel}")
+        self.assertFalse((ROOT / "PR_DESCRIPTION.md").exists())
+        self.assertFalse((ROOT / "scripts" / "run_rlcr_v5.sh").exists())
+
+        readme_txt = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Qwen3.8-27B", readme_txt)
+        self.assertIn("scripts/run_agent.sh", readme_txt)
+        self.assertNotIn("PR_DESCRIPTION.md", readme_txt)
+        self.assertNotIn("run_rlcr_v5.sh", readme_txt)
+
+        self.assertEqual(infer_edit_mode({"old_text": "a", "new_text": "b"}), "search_replace")
+        self.assertEqual(infer_edit_mode({"start_line": 2, "end_line": 4, "new_text": "x"}), "line_range")
+        self.assertEqual(infer_edit_mode({"patch": "@@ -1 +1 @@\n-a\n+b\n"}), "unified_diff")
+        self.assertEqual(infer_edit_mode({"mode": "LINE_RANGE"}), "line_range")
+        self.assertEqual(infer_edit_mode({"mode": "bogus", "patch": "@@"}, strict=False), "unified_diff")
+        self.assertEqual(infer_edit_mode({"mode": "bogus", "patch": "@@"}, strict=True), "bogus")
 
 
 if __name__ == "__main__":

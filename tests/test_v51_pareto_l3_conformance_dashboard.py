@@ -1,11 +1,11 @@
-"""Unit & integration test suite for InfiniEvoAgent v5.1/v5.2 upgrades (tests 81-118).
+"""Unit & integration test suite for Pareto archive, L3 Wiki, conformance & dashboard (tests 81-118).
 
 Covers:
   - RSIBench-Infra 3D Pareto Archive, Exact 3D Hypervolume & UCB1 Selector (tests 81-88, 109-110)
   - InfiniWiki L3 Empirical Card Distillation & Tamper Refusal (tests 89-94, 112)
   - Multi-Device Edge VRAM Budget Conformance Suite 24GB/16GB/12GB (tests 95-100, 111, 114)
   - Interactive Self-Contained Offline HTML Evolution Dashboard (tests 101-104, 113)
-  - Live 27B Multi-Layer Campaign Script, Version & Live v5.2 PRO 6000 Proof (tests 105-108, 115-118)
+  - Live 27B Multi-Layer Campaign Script, Package Version & Offline Dashboard Proofs (tests 105-108, 115-118)
 """
 from __future__ import annotations
 
@@ -33,7 +33,6 @@ from skills.edge_autotuner.conformance import (
     EdgeProfileSpec,
     default_repo_conformance_profiles,
     evaluate_edge_conformance,
-    render_conformance_markdown,
 )
 from skills.infini_wiki.distill import distill_l3_card_from_run
 from skills.infini_wiki.wiki_cli import InfiniWiki
