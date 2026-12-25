@@ -313,9 +313,9 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertNotIn("api.openai.com", txt)
         self.assertNotIn("api.anthropic.com", txt)
 
-    def test_108_package_version_is_5_3_0(self):
-        self.assertEqual(infinievo.__version__, "5.3.0")
-        self.assertIn('version = "5.3.0"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    def test_108_package_version_is_5_4_0(self):
+        self.assertEqual(infinievo.__version__, "5.4.0")
+        self.assertIn('version = "5.4.0"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
     def test_109_pareto_archive_compounding_rounds_cumulative_not_evicted(self):
         """Compounding promoted rounds store cumulative v0 gains so superior round 2 dominates round 1."""

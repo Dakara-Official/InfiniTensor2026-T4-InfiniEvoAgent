@@ -1,4 +1,4 @@
-"""Unit & integration test suite for InfiniEvoAgent v5.3 upgrades (tests 119-147).
+"""Unit & integration test suite for InfiniEvoAgent v5.3/v5.4 upgrades (tests 119-159).
 
 Covers:
   - Compact `line_range` edit mode (anchor guard, bounds check, max_hunk_lines cap, atomic rollback)
@@ -1192,7 +1192,7 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         for svg_txt in svgs:
             ET.fromstring(svg_txt)
         for token in (
-            "InfiniEvoAgent v5.3",
+            "InfiniEvoAgent v5.4",
             "SHA-256 CHAIN VERIFIED",
             "76 Events",
             "G = 1.1047",
@@ -1483,6 +1483,202 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
             html_doc = build_dashboard_html(ROOT, run_dir=sim_dir)
             self.assertIn("EVALUATED &amp; ROLLED BACK · 0/24", html_doc)
             self.assertNotIn("EVALUATED &amp; ROLLED BACK · 23/24", html_doc)
+
+    def test_157_evaluator_waits_for_gpu_quiet_before_preflight_idle_and_forwards_observed_config(self):
+        """_cmd_run_rlcr evaluator waits for GPU quiet BEFORE check_gpu_preflight_idle and passes observed_engine_config."""
+        import contextlib
+        import io
+        from types import SimpleNamespace
+        from unittest import mock
+        from infinievo import cli as cli_mod
+
+        call_order: list[str] = []
+        captured_base_profile: dict = {}
+        captured_outcome: dict = {}
+
+        def fake_quiet(*args, **kwargs):
+            call_order.append("wait_for_gpu_quiet")
+            return True, 0
+
+        def fake_idle(*args, **kwargs):
+            call_order.append("check_gpu_preflight_idle")
+            return True, "idle"
+
+        def fake_probe(**kwargs):
+            return {
+                "ok": True,
+                "load_s": 2.13,
+                "peak_vram_polled_mib": 20836.0,
+                "peak_rss_mib": 4450.0,
+                "steady_rss_mib": 1150.0,
+                "private_dirty_mib": 800.0,
+                "observed_engine_config": {"enable_graph": False, "num_blocks": 128, "cache_type": "paged"},
+                "results": [
+                    {"prompt_idx": 0, "ttft_ms": 13.0, "tpot_ms": 12.7, "decode_tok_s": 78.5, "token_ids": [1, 2]},
+                    {"prompt_idx": 1, "ttft_ms": 12.8, "tpot_ms": 12.7, "decode_tok_s": 78.6, "token_ids": [3, 4]},
+                ],
+                "batch4": {"tok_s": 309.6, "token_ids_per_prompt": [[1], [2], [3], [4]]},
+            }
+
+        class FakeEngine:
+            def __init__(self, cfg, backend, *, baseline_profiler_fn, evaluator_fn, **kw):
+                self.cfg = cfg
+                self.baseline_profiler_fn = baseline_profiler_fn
+                self.evaluator_fn = evaluator_fn
+
+            def run(self):
+                self.cfg.workspace_dir.mkdir(parents=True, exist_ok=True)
+                captured_base_profile.update(self.baseline_profiler_fn())
+                out = self.evaluator_fn(self.cfg.target_repo, self.cfg.workspace_dir, 1)
+                captured_outcome["obs"] = dict(out.observed_engine_config)
+                return SimpleNamespace(series_metrics=[], to_dict=lambda: {"ok": True})
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "repo"
+            repo.mkdir()
+            run_args = build_parser().parse_args(
+                [
+                    "run",
+                    "--target-repo", str(repo),
+                    "--deps-prefix", str(root / "deps"),
+                    "--model-path", "Qwen3-8B",
+                    "--edge-profile", str(ROOT / "edge" / "profiles" / "edge_cuda_pro6000_paged.env"),
+                    "--output-dir", str(root / "ws"),
+                    "--device", "cuda",
+                    "--gpu-id", "0",
+                ]
+            )
+            with (
+                mock.patch("infinievo.cli.subprocess.check_output", side_effect=["deadbeef", "deadbeef", " M python/infinilm/llm/llm.py\n", ""]),
+                mock.patch("infinievo.cli.snapshot_native_binaries"),
+                mock.patch("infinievo.cli.wait_for_gpu_quiet", side_effect=fake_quiet),
+                mock.patch("infinievo.cli.check_gpu_preflight_idle", side_effect=fake_idle),
+                mock.patch("infinievo.cli.run_incremental_build", return_value=SimpleNamespace(ok=True, detail="ok", ldd_has_torch=False)),
+                mock.patch("infinievo.cli.verify_patch_roundtrip", return_value=(True, "ok")),
+                mock.patch("infinievo.cli._run_edge_probe_metrics", side_effect=fake_probe),
+                mock.patch("infinievo.cli.RLCREngine", FakeEngine),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                rc = cli_mod._cmd_run_rlcr(run_args)
+            self.assertEqual(rc, 0)
+            # baseline_profiler calls wait_for_gpu_quiet; evaluator calls wait_for_gpu_quiet BEFORE check_gpu_preflight_idle
+            self.assertEqual(call_order, ["wait_for_gpu_quiet", "wait_for_gpu_quiet", "check_gpu_preflight_idle"])
+            self.assertEqual(captured_base_profile["observed_engine_config"]["num_blocks"], 128)
+            self.assertEqual(captured_base_profile["bottleneck"], "decode")
+            self.assertEqual(captured_outcome["obs"]["enable_graph"], False)
+
+    def test_158_post_promotion_carries_observed_engine_config_and_flips_decode_bottleneck(self):
+        """After round-1 promotion to <=23000 MiB, RLCREngine carries observed_engine_config and sets bottleneck='decode'."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="obs_cfg_carry",
+                objective="Carry observed_engine_config across compounding promotions",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                allowed_layers=("engine", "kernel", "build_runtime"),
+                oracle_prompts=6,
+                max_rounds=2,
+            )
+            csha = contract.sha256()[:12]
+            b1 = t_rlcr._builder_json(new_val=128, sha_token=csha)
+            b2 = t_rlcr._builder_json(new_val=64, sha_token=csha).replace("pool_blocks: int = 512", "pool_blocks: int = 128")
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "ok", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([b1, rev_ok, b2, rev_ok], captured),
+            )
+            calls = {"n": 0}
+
+            def eval_fn(r, rd, idx):
+                calls["n"] += 1
+                out = t_rlcr._passing_outcome()
+                out.candidate_metrics = {
+                    "load_s": 2.14,
+                    "tpot_short_ms": 12.73,
+                    "decode_short_tok_s": 78.55,
+                    "seq4_tok_s": 309.66,
+                    "peak_vram_mib": 20836.0 if calls["n"] == 1 else 16804.0,
+                }
+                out.observed_engine_config = {"enable_graph": False, "num_blocks": 128 if calls["n"] == 1 else 16}
+                return out
+
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {
+                    "device": "cuda",
+                    "bottleneck": "vram",
+                    "peak_vram_mib": 34660.0,
+                    "tpot_short_ms": 12.86,
+                    "decode_short_tok_s": 77.79,
+                    "load_s": 2.14,
+                    "observed_engine_config": {"enable_graph": False, "num_blocks": 512},
+                },
+                evaluator_fn=eval_fn,
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(len(summary.accepted_commits), 2)
+            r2_user = json.loads(captured[2]["payload"]["messages"][1]["content"])
+            self.assertEqual(r2_user["baseline_profile"]["bottleneck"], "decode")
+            self.assertEqual(r2_user["baseline_profile"]["observed_engine_config"], {"enable_graph": False, "num_blocks": 128})
+
+    def test_159_live_v54_pro6000_compounding_evidence_and_5th_chain_verified(self):
+        """Committed records/v54_live_pro6000 passes 113-event SHA-256 chain, frozen contract, 2-step compounding G=1.1208 & HV=0.053445."""
+        from infinievo.humanize.contract import load_contract, verify_contract_integrity
+
+        live = ROOT / "records" / "v54_live_pro6000"
+        ok, count, head = verify_hash_chain(live / "events.jsonl")
+        self.assertTrue(ok)
+        self.assertEqual(count, 113)
+        self.assertEqual(head, "fa2988dce866ede33cd9ef00b161130f9b27bd7e791052d8119d06eae88011af")
+
+        plan = load_contract(live / "docs" / "plan.json")
+        c_ok, _ = verify_contract_integrity(live, plan.sha256())
+        self.assertTrue(c_ok)
+
+        rs = json.loads((live / "run_summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(rs["final_state"], "PROMOTED")
+        self.assertEqual(rs["rounds_executed"], 12)
+        self.assertEqual(rs["ledger_events"], 113)
+        self.assertEqual(len(rs["accepted_commits"]), 2)
+        v1 = rs["series_metrics"][1]
+        v2 = rs["series_metrics"][2]
+        self.assertAlmostEqual(v1["gains"]["G"], 1.0845, places=4)
+        self.assertAlmostEqual(v1["metrics"]["peak_vram_mib"], 20836.0, places=1)
+        self.assertAlmostEqual(v2["gains"]["G"], 1.1208, places=4)
+        self.assertAlmostEqual(v2["gains"]["M"], 1.3841, places=4)
+        self.assertAlmostEqual(v2["metrics"]["peak_vram_mib"], 16804.0, places=1)
+
+        pa = json.loads((live / "pareto_archive.json").read_text(encoding="utf-8"))
+        self.assertEqual(pa["layer_visits"], {"engine": 4, "kernel": 3, "build_runtime": 2})
+        self.assertAlmostEqual(pa["hypervolume_proxy"], 0.053445, places=6)
+        self.assertEqual(pa["frontier_ids"], ["round_11"])
+
+        for rnum in ("03", "11"):
+            g = json.loads((live / "gates" / f"round_{rnum}_gates_24.json").read_text(encoding="utf-8"))
+            self.assertEqual(g["passed"], 24)
+            self.assertEqual(g["total"], 24)
+        self.assertIn("csrc/cache/kv_cache.cpp", (live / "diffs" / "round_04.diff").read_text(encoding="utf-8"))
+        self.assertIn("csrc/layers/linear/base_linear.cpp", (live / "diffs" / "round_06.diff").read_text(encoding="utf-8"))
+        self.assertIn("xmake.lua", (live / "diffs" / "round_12.diff").read_text(encoding="utf-8"))
+        self.assertIn("num_blocks: int = 16", (live / "cumulative.patch").read_text(encoding="utf-8"))
+        self.assertNotIn("libtorch", (live / "host_ldd.txt").read_text(encoding="utf-8").lower())
+
+        conf = json.loads((live / "conformance" / "conformance_report.json").read_text(encoding="utf-8"))
+        r11_24g = [r for r in conf["checks"] if r["profile"] == "nvidia_bf16_v54_r11_16blk" and r["tier"] == "24GB"][0]
+        self.assertTrue(r11_24g["passed"])
+        self.assertAlmostEqual(r11_24g["headroom_mib"], 6543.2, places=1)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,160 @@
+{
+  "run_id": "v54_live_pro6000",
+  "contract_sha256": "efdf1e815dcc37ef267c798865e0cf24ea32057e5c69281ec5d71b9afcd64d90",
+  "rounds_executed": 12,
+  "accepted_commits": [
+    "852f8bb7d4bf00186b852086b06ee8e913f73a75",
+    "80f6ed83c460b2ff94ebe44943f393858090ccea"
+  ],
+  "final_state": "PROMOTED",
+  "cumulative_patch_path": "/content/infinitensor_t4_v54/v54_live_pro6000/cumulative.patch",
+  "ledger_head": "fa2988dce866ede33cd9ef00b161130f9b27bd7e791052d8119d06eae88011af",
+  "ledger_events": 113,
+  "series_metrics": [
+    {
+      "version": "v0_baseline",
+      "round": 0,
+      "metrics": {
+        "load_s": 2.136,
+        "ttft_short_ms": 13.02,
+        "ttft_long_ms": 12.81,
+        "tpot_short_ms": 12.86,
+        "tpot_long_ms": 12.85,
+        "prefill_long_tok_s": 306.41,
+        "decode_short_tok_s": 77.79,
+        "decode_long_tok_s": 77.8,
+        "seq4_tok_s": 306.41,
+        "peak_vram_mib": 34660.0,
+        "peak_rss_mib": 4451.1,
+        "steady_rss_mib": 1146.7,
+        "anon_dirty_mib": 799.8,
+        "device": "cuda",
+        "bottleneck": "vram",
+        "observed_engine_config": {
+          "enable_graph": false,
+          "max_batch_size": 16,
+          "static_cache_capacity": 1,
+          "cache_type": "paged",
+          "num_blocks": 512,
+          "block_size": 256,
+          "enable_mixed_batching": false,
+          "max_cache_len": 2048,
+          "attn_backend": "flash-attn",
+          "weight_load_mode": "async"
+        }
+      },
+      "gains": {
+        "L": 1.0,
+        "T": 1.0,
+        "M": 1.0,
+        "G": 1.0
+      }
+    },
+    {
+      "version": "v1_round03",
+      "round": 3,
+      "commit": "852f8bb7d4bf00186b852086b06ee8e913f73a75",
+      "layer": "engine",
+      "layers_touched": [
+        "engine"
+      ],
+      "files": [
+        "python/infinilm/config/engine_config.py",
+        "python/infinilm/llm/llm.py",
+        "python/infinilm/llm/scheduler.py"
+      ],
+      "edit_modes": [
+        "line_range"
+      ],
+      "hypothesis": "Reduce PagedKVCache reserved VRAM by lowering num_blocks from 512 to 128 in EngineConfig, LLM, and Scheduler to meet min_memory_gain=1.05 without Python syntax ",
+      "metrics": {
+        "load_s": 2.142,
+        "ttft_short_ms": 13.0,
+        "ttft_long_ms": 12.77,
+        "tpot_short_ms": 12.73,
+        "tpot_long_ms": 12.72,
+        "prefill_long_tok_s": 309.66,
+        "decode_short_tok_s": 78.55,
+        "decode_long_tok_s": 78.6,
+        "seq4_tok_s": 309.66,
+        "peak_vram_mib": 20836.0,
+        "peak_rss_mib": 4449.7,
+        "steady_rss_mib": 1151.9,
+        "anon_dirty_mib": 805.3
+      },
+      "gains": {
+        "L": 1.0048,
+        "L_runtime": 1.0063,
+        "T": 1.0104,
+        "M": 1.2564,
+        "G": 1.0845,
+        "per_metric": {
+          "load": 0.9972,
+          "ttft": 1.0023,
+          "tpot": 1.0102,
+          "prefill": 1.0106,
+          "decode": 1.01,
+          "seq4": 1.0106,
+          "vram": 1.6635,
+          "peak_rss": 1.0003,
+          "steady_rss": 0.9955,
+          "private_dirty": 0.9932
+        }
+      }
+    },
+    {
+      "version": "v2_round11",
+      "round": 11,
+      "commit": "80f6ed83c460b2ff94ebe44943f393858090ccea",
+      "layer": "engine",
+      "layers_touched": [
+        "engine"
+      ],
+      "files": [
+        "python/infinilm/config/engine_config.py",
+        "python/infinilm/llm/llm.py",
+        "python/infinilm/llm/scheduler.py"
+      ],
+      "edit_modes": [
+        "search_replace"
+      ],
+      "hypothesis": "Reduce num_blocks from 128 to 16 in LLM and Scheduler defaults to cut idle VRAM reservation by ~87% (from ~16GB to ~2GB) while maintaining capacity for batch4 s",
+      "metrics": {
+        "load_s": 2.138,
+        "ttft_short_ms": 12.91,
+        "ttft_long_ms": 12.76,
+        "tpot_short_ms": 12.72,
+        "tpot_long_ms": 12.72,
+        "prefill_long_tok_s": 309.61,
+        "decode_short_tok_s": 78.59,
+        "decode_long_tok_s": 78.6,
+        "seq4_tok_s": 309.61,
+        "peak_vram_mib": 16804.0,
+        "peak_rss_mib": 4449.5,
+        "steady_rss_mib": 1151.6,
+        "anon_dirty_mib": 805.2
+      },
+      "gains": {
+        "L": 1.0068,
+        "L_runtime": 1.0084,
+        "T": 1.0104,
+        "M": 1.3841,
+        "G": 1.1208,
+        "per_metric": {
+          "load": 0.9991,
+          "ttft": 1.0062,
+          "tpot": 1.0106,
+          "prefill": 1.0104,
+          "decode": 1.0103,
+          "seq4": 1.0104,
+          "vram": 2.0626,
+          "peak_rss": 1.0004,
+          "steady_rss": 0.9957,
+          "private_dirty": 0.9933
+        }
+      }
+    }
+  ],
+  "total_tokens": 627758,
+  "total_llm_s": 1084.586
+}

@@ -83,6 +83,7 @@ class EvaluationOutcome:
     gains: dict[str, float] = field(default_factory=dict)
     patch_apply_check_ok: bool = False
     edge_oci_ready: bool = True
+    observed_engine_config: dict[str, Any] = field(default_factory=dict)
 
     def to_summary_dict(self) -> dict[str, Any]:
         return {
@@ -1299,8 +1300,10 @@ class RLCREngine:
                 baseline_profile = {
                     **outcome.candidate_metrics,
                     "device": contract.target_device,
-                    "bottleneck": "vram" if vram_now > 20000.0 else "decode",
+                    "bottleneck": "vram" if vram_now > 23000.0 else "decode",
                 }
+                if outcome.observed_engine_config:
+                    baseline_profile["observed_engine_config"] = dict(outcome.observed_engine_config)
                 prior_critique = f"Round {round_idx} promoted ({commit_sha[:10]}). Look for next orthogonal gain."
                 self.ledger.append(
                     "round_promoted",

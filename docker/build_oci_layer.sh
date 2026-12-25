@@ -8,7 +8,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 BACKEND="cpu"
 OUT_DIR="/tmp/infinievo_oci_edge"
 BUILD_DOCKER=0
-TAG="infinievo-edge:v5.3.0"
+TAG="infinievo-edge:v5.4.0"
 PATCH_FILE="$ROOT/artifacts/final_cumulative.patch"
 
 need_val() { [ $# -ge 2 ] || { echo "Missing value for $1" >&2; exit 2; }; }
@@ -55,7 +55,7 @@ cat > "$OUT_DIR/oci_layer_manifest.json" <<EOF
   "schemaVersion": 2,
   "mediaType": "application/vnd.oci.image.manifest.v1+json",
   "annotations": {
-    "io.infinievo.version": "5.3.0",
+    "io.infinievo.version": "5.4.0",
     "io.infinievo.protocol": "RSIBench-Infra-OCI-Layer",
     "io.infinievo.backend": "${BACKEND}",
     "io.infinievo.patch_sha256": "${PATCH_SHA}"

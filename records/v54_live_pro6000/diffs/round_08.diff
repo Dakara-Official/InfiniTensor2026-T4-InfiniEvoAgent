@@ -1,0 +1,21 @@
+diff --git a/csrc/layers/quantization/w4_marlin_adapter.cpp b/csrc/layers/quantization/w4_marlin_adapter.cpp
+index 816bde3f..84e87e26 100644
+--- a/csrc/layers/quantization/w4_marlin_adapter.cpp
++++ b/csrc/layers/quantization/w4_marlin_adapter.cpp
+@@ -204,13 +204,13 @@ PreparedW4 prepare_w4_marlin(Runtime &runtime, const ParamsMap &raw, const nlohm
+         packed = Tensor::empty(runtime, {k / 16, n * 2}, DataType::kInt32);
+         reordered_scales = Tensor::empty(runtime, {groups, n}, scales->dtype());
+         reordered_zeros = scheme == 0 ? Tensor::empty(runtime, {groups, n / 8}, DataType::kInt32) : empty;
+-        infinilm::execution::submit<infini::ops::W4MarlinRepack>(
++infinilm::execution::submit<infini::ops::W4MarlinRepack>(
+             runtime, infinilm::execution::RecordingPolicy::HostOnly,
+-            infini::ops::Config::Automatic(), qw, perm,
++            infini::ops::Config{.compute_capability = 120}, qw, perm,
+             static_cast<int64_t>(scheme), static_cast<int64_t>(k), static_cast<int64_t>(n), packed);
+         infinilm::execution::submit<infini::ops::W4MarlinParameters>(
+             runtime, infinilm::execution::RecordingPolicy::HostOnly,
+-            infini::ops::Config::Automatic(), scales, zeros,
++            infini::ops::Config{.compute_capability = 120}, scales, zeros,
+             static_cast<int64_t>(scheme), static_cast<int64_t>(k),
+             static_cast<int64_t>(n), static_cast<int64_t>(group),
+             reordered_scales, reordered_zeros);

@@ -1,0 +1,235 @@
+{
+  "all_passed": false,
+  "passed": 12,
+  "total": 24,
+  "by_category": {
+    "G-STATE": {
+      "passed": 5,
+      "total": 5
+    },
+    "G-BUILD": {
+      "passed": 3,
+      "total": 4
+    },
+    "G-QUAL": {
+      "passed": 0,
+      "total": 5
+    },
+    "G-PERF": {
+      "passed": 0,
+      "total": 5
+    },
+    "G-AUDIT": {
+      "passed": 4,
+      "total": 5
+    }
+  },
+  "failed_ids": [
+    "G-BUILD-01",
+    "G-QUAL-01",
+    "G-QUAL-02",
+    "G-QUAL-03",
+    "G-QUAL-04",
+    "G-QUAL-05",
+    "G-PERF-01",
+    "G-PERF-02",
+    "G-PERF-03",
+    "G-PERF-04",
+    "G-PERF-05",
+    "G-AUDIT-04"
+  ],
+  "gates": [
+    {
+      "gate_id": "G-STATE-01",
+      "category": "G-STATE",
+      "name": "Frozen contract SHA-256 intact",
+      "passed": true,
+      "detail": "Frozen contract intact (efdf1e815dcc)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-STATE-02",
+      "category": "G-STATE",
+      "name": "Whitelist edit scope enforced",
+      "passed": true,
+      "detail": "All 1 changed files inside allowed scope",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-STATE-03",
+      "category": "G-STATE",
+      "name": "Clean git round start",
+      "passed": true,
+      "detail": "Target worktree verified clean before round",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-STATE-04",
+      "category": "G-STATE",
+      "name": "Round-dir write isolation",
+      "passed": true,
+      "detail": "Round artifacts isolated in round_08",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-STATE-05",
+      "category": "G-STATE",
+      "name": "Zero binary/cache litter",
+      "passed": true,
+      "detail": "No __pycache__ or temp binary litter",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-BUILD-01",
+      "category": "G-BUILD",
+      "name": "Clean build / C++ compile & Python AST",
+      "passed": false,
+      "detail": "build_ok=False (xmake build failed (rc=255): nfig{.compute_capability = 120}, qw, perm,\n      |                                                          ^\ncsrc/layers/quantization/w4_marlin_adapter.cpp:209:58: error: no matching function for call to ‘infini::ops::Config::Config(<brace-enclosed initializer list>)’\ncsrc/layers/quantization/w4_marlin_adapter.cpp:213:58: error: designated initializers cannot be used with a non-aggregate type ‘infini::ops::Config’\n  213 |             infini::ops::Config{.compute_capability = 120}, scales, zeros,\n      |                                                          ^\ncsrc/layers/quantization/w4_marlin_adapter.cpp:213:58: error: no matching function for call to ‘infini::ops::Config::Config(<brace-enclosed initializer list>)’\n  \u001b[38;5;3m> in \u001b[1mcsrc/layers/quantization/w4_marlin_adapter.cpp\u001b[0m\n); Python AST clean",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-BUILD-02",
+      "category": "G-BUILD",
+      "name": "Zero unauthorized external-API imports",
+      "passed": true,
+      "detail": "Zero unauthorized external-API imports",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-BUILD-03",
+      "category": "G-BUILD",
+      "name": "Zero libtorch injection check",
+      "passed": true,
+      "detail": "Zero-Torch requirement satisfied",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-BUILD-04",
+      "category": "G-BUILD",
+      "name": "Clean diff hygiene",
+      "passed": true,
+      "detail": "Valid unified diff (1506 B)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-QUAL-01",
+      "category": "G-QUAL",
+      "name": "Multi-prompt greedy/logit parity oracle",
+      "passed": false,
+      "detail": "0/0 passed (bit_exact=False)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-QUAL-02",
+      "category": "G-QUAL",
+      "name": "Dynamic sequence length capacity check",
+      "passed": false,
+      "detail": "Long-context capacity guard failed",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-QUAL-03",
+      "category": "G-QUAL",
+      "name": "Batch-1 + Batch-4 parity",
+      "passed": false,
+      "detail": "Batch parity failed",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-QUAL-04",
+      "category": "G-QUAL",
+      "name": "Zero NaN / crash / OOM",
+      "passed": false,
+      "detail": "Runtime NaN/crash/OOM observed",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-QUAL-05",
+      "category": "G-QUAL",
+      "name": "Baseline quality non-regression",
+      "passed": false,
+      "detail": "Quality regressed vs baseline",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-PERF-01",
+      "category": "G-PERF",
+      "name": "Exclusive-GPU preflight idle check",
+      "passed": false,
+      "detail": "Target device not idle before benchmark",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-PERF-02",
+      "category": "G-PERF",
+      "name": "Warmup + paired/interleaved benchmark",
+      "passed": false,
+      "detail": "Paired benchmark incomplete",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-PERF-03",
+      "category": "G-PERF",
+      "name": "VRAM peak tracking & budget",
+      "passed": false,
+      "detail": "VRAM untracked or over budget",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-PERF-04",
+      "category": "G-PERF",
+      "name": "Latency & throughput non-regression guard",
+      "passed": false,
+      "detail": "L=0.0000 (min 0.9850), T=0.0000 (min 0.9850)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-PERF-05",
+      "category": "G-PERF",
+      "name": "Pareto / composite gain threshold",
+      "passed": false,
+      "detail": "G=0.0000 (req>=1.0150), M=0.0000 (req>=1.0500)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-AUDIT-01",
+      "category": "G-AUDIT",
+      "name": "Unbroken SHA-256 EventLedger hash chain",
+      "passed": true,
+      "detail": "EventLedger verified (71 chained events)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-AUDIT-02",
+      "category": "G-AUDIT",
+      "name": "Local-only endpoint proof",
+      "passed": true,
+      "detail": "Local loopback endpoint verified (http://127.0.0.1:8120)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-AUDIT-03",
+      "category": "G-AUDIT",
+      "name": "Builder<->Reviewer round isolation proof",
+      "passed": true,
+      "detail": "Isolated sessions (builder-r08-3e087251a3d6 != reviewer-r08-861dcb23398f, zero CoT leak)",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-AUDIT-04",
+      "category": "G-AUDIT",
+      "name": "Reproducible patch round-trip (git apply --check)",
+      "passed": false,
+      "detail": "Patch apply check failed",
+      "blocking": true
+    },
+    {
+      "gate_id": "G-AUDIT-05",
+      "category": "G-AUDIT",
+      "name": "OCI / edge deployment readiness",
+      "passed": true,
+      "detail": "Edge deployment & OCI packaging manifest ready",
+      "blocking": true
+    }
+  ]
+}

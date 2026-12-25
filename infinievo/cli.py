@@ -236,7 +236,7 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
     }
 
     def baseline_profiler() -> dict[str, Any]:
-        wait_for_gpu_quiet(args.device, args.gpu_id, max_wait_s=45.0, max_util_pct=5)
+        wait_for_gpu_quiet(args.device, args.gpu_id, max_wait_s=90.0, max_util_pct=5)
         rep = _run_edge_probe_metrics(
             target_repo=target_repo,
             deps_prefix=deps_prefix,
@@ -251,7 +251,9 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
         state["baseline_rep"] = rep
         m = _extract_metrics_from_edge_report(rep)
         m["device"] = args.device
-        m["bottleneck"] = "vram" if m["peak_vram_mib"] > 20000 else "decode"
+        m["bottleneck"] = "vram" if m["peak_vram_mib"] > 23000 else "decode"
+        if rep.get("observed_engine_config"):
+            m["observed_engine_config"] = dict(rep["observed_engine_config"])
         state["baseline_metrics"] = m
         state["parent_metrics"] = dict(m)
         return m
@@ -276,8 +278,8 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
             tok = tok.strip()
             if tok.isdigit():
                 allow_pids.add(int(tok))
+        wait_for_gpu_quiet(args.device, args.gpu_id, max_wait_s=90.0, max_util_pct=5)
         idle_ok, _ = check_gpu_preflight_idle(args.device, args.gpu_id, allowed_pids=allow_pids or None)
-        wait_for_gpu_quiet(args.device, args.gpu_id, max_wait_s=30.0, max_util_pct=5)
         try:
             cand_rep = _run_edge_probe_metrics(
                 target_repo=repo_path,
@@ -320,6 +322,7 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
             gains={k: gains[k] for k in ("L", "L_runtime", "T", "M", "G")},
             patch_apply_check_ok=patch_ok,
             edge_oci_ready=(repo_root / "docker" / "Dockerfile.edge").is_file(),
+            observed_engine_config=dict(cand_rep.get("observed_engine_config") or {}),
         )
 
     def rollback_hook(repo_path: pathlib.Path) -> None:

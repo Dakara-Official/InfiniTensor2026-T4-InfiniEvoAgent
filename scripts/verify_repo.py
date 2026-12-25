@@ -114,7 +114,7 @@ def main() -> int:
     )
     m_tests = re.search(r"Ran (\d+) tests", u.stderr)
     n_tests = int(m_tests.group(1)) if m_tests else 0
-    if u.returncode != 0 or n_tests < 150 or "\nOK" not in u.stderr:
+    if u.returncode != 0 or n_tests < 158 or "\nOK" not in u.stderr:
         errors.append(f"Unit tests failed (rc={u.returncode}, ran={n_tests}): {u.stderr[-500:]}")
 
     # 7. Live cryptographic SHA-256 chain check on records/ (+ v5 live run if present)
@@ -134,6 +134,7 @@ def main() -> int:
         ("records/v5_live_pro6000", 42),
         ("records/v52_live_pro6000", 27),
         ("records/v53_live_pro6000", 76),
+        ("records/v54_live_pro6000", 113),
     ):
         live_dir = ROOT / rel_dir
         if not (live_dir / "events.jsonl").is_file():

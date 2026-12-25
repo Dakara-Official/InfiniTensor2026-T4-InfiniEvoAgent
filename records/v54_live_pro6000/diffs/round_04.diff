@@ -1,0 +1,21 @@
+diff --git a/csrc/cache/kv_cache.cpp b/csrc/cache/kv_cache.cpp
+index 6a3acf78..df38e165 100644
+--- a/csrc/cache/kv_cache.cpp
++++ b/csrc/cache/kv_cache.cpp
+@@ -40,8 +40,14 @@ void validate_cache_runtime(infinilm::runtime::Runtime &runtime,
+     }
+     const parallel::Topology topology(static_cast<size_t>(rank.tp_size), rank.pp_size, rank.pp_stage);
+     (void)topology.world_rank(rank.tp_rank);
+-    if (runtime.isGraphRecording()
+-        || runtime.graphCaptureState() != infinilm::execution::graph::GraphManager::CaptureState::kInactive) {
++    // Allow KV cache allocation during graph capture for decode bucket pre-warming
++    // Only enforce inactive state for runtime reset operations if explicitly required by caller context
++    // (Graph capture path handles tensor snapshots via GraphTensor)
++    if (runtime.graphCaptureState() != infinilm::execution::graph::GraphManager::CaptureState::kInactive &&
++        runtime.isGraphRecording()) {
++        // Permit allocation during capture; tensors will be snapshotted to blobs
++        // No-op for graph capture path
++    } else if (runtime.graphCaptureState() != infinilm::execution::graph::GraphManager::CaptureState::kInactive) {
+         throw std::logic_error("KV cache allocation/reset requires inactive graph state");
+     }
+ }
