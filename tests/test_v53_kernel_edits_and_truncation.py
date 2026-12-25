@@ -486,8 +486,8 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         self.assertEqual(args.max_hunk_lines, 120)
 
     def test_134_multilayer_script_passes_v53_kernel_budget_flags(self):
-        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
-        for tok in ("--builder-max-tokens", "--kernel-max-tokens", "--max-hunk-lines", "KERNEL_MAX_TOKENS", "--patch", "[v53-campaign]"):
+        txt = (ROOT / "scripts" / "run_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        for tok in ("--builder-max-tokens", "--kernel-max-tokens", "--max-hunk-lines", "KERNEL_MAX_TOKENS", "--patch", "[multilayer-campaign]"):
             self.assertIn(tok, txt)
 
     def test_135_mechanical_layer_attribution_blocks_false_kernel_claim_on_python_edit(self):
@@ -1053,45 +1053,23 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
             r2_payload = json.loads(captured[2]["payload"]["messages"][1]["content"])
             self.assertIn("Zero-delta diagnostic", r2_payload["prior_reviewer_critique"])
 
-    def test_147_live_v53_pro6000_multilayer_evidence_and_chain_verified(self):
-        """Committed records/v53_live_pro6000 passes SHA-256 chain, frozen contract, 3-layer archive, and 24/24 gates."""
+    def test_147_live_v54_self_contained_all_9_diffs_and_oci_patch_verified(self):
+        """Committed records/v54_live_pro6000 is 100% self-contained with all 9/9 evaluated diffs and exact OCI patch SHA-256."""
         import hashlib
-        from infinievo.humanize.contract import load_contract, verify_contract_integrity
 
-        live = ROOT / "records" / "v53_live_pro6000"
-        ok, count, head = verify_hash_chain(live / "events.jsonl")
-        self.assertTrue(ok)
-        self.assertEqual(count, 76)
-        self.assertEqual(head, "89936960f8bc2dd0d47b078bb88e7ffa215fce42632c2654b5ad3245d231fa74")
-
-        plan = load_contract(live / "docs" / "plan.json")
-        c_ok, _ = verify_contract_integrity(live, plan.sha256())
-        self.assertTrue(c_ok)
-
-        rs = json.loads((live / "run_summary.json").read_text(encoding="utf-8"))
-        self.assertEqual(rs["final_state"], "PROMOTED")
-        self.assertEqual(rs["rounds_executed"], 8)
-        self.assertEqual(rs["ledger_events"], 76)
-        v1 = rs["series_metrics"][-1]
-        self.assertAlmostEqual(v1["gains"]["G"], 1.1047, places=4)
-        self.assertAlmostEqual(v1["gains"]["M"], 1.3243, places=4)
-        self.assertAlmostEqual(v1["metrics"]["peak_vram_mib"], 18532.0, places=1)
-
-        pa = json.loads((live / "pareto_archive.json").read_text(encoding="utf-8"))
-        self.assertEqual(pa["layer_visits"], {"engine": 3, "kernel": 1, "build_runtime": 1})
-        self.assertAlmostEqual(pa["hypervolume_proxy"], 0.046885, places=6)
-
-        g7 = json.loads((live / "gates" / "round_07_gates_24.json").read_text(encoding="utf-8"))
-        self.assertEqual(g7["passed"], 24)
-        self.assertEqual(g7["total"], 24)
-        self.assertIn("csrc/cache/kv_cache.hpp", (live / "diffs" / "round_05.diff").read_text(encoding="utf-8"))
-        self.assertIn("xmake.lua", (live / "diffs" / "round_08.diff").read_text(encoding="utf-8"))
-        self.assertNotIn("libtorch", (live / "host_ldd.txt").read_text(encoding="utf-8").lower())
+        live = ROOT / "records" / "v54_live_pro6000"
+        expected_diffs = ("round_01", "round_03", "round_04", "round_05", "round_06", "round_08", "round_10", "round_11", "round_12")
+        for name in expected_diffs:
+            fp = live / "diffs" / f"{name}.diff"
+            self.assertTrue(fp.is_file() and fp.stat().st_size > 0, f"Missing self-contained diff: {fp}")
+            self.assertTrue((live / "gates" / f"{name}_gates_24.json").is_file())
+        self.assertIn("num_blocks: int = 128", (live / "diffs" / "round_03.diff").read_text(encoding="utf-8"))
+        self.assertIn("num_blocks: int = 16", (live / "diffs" / "round_11.diff").read_text(encoding="utf-8"))
+        self.assertIn("xmake.lua", (live / "diffs" / "round_05.diff").read_text(encoding="utf-8"))
 
         oci = json.loads((live / "oci_layer_manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(oci["annotations"]["io.infinievo.version"], "5.3.0")
-        canon_patch_sha = hashlib.sha256((ROOT / "records" / "v5_live_pro6000" / "cumulative.patch").read_bytes()).hexdigest()
-        self.assertEqual(oci["annotations"]["io.infinievo.patch_sha256"], canon_patch_sha)
+        cum_sha = hashlib.sha256((live / "cumulative.patch").read_bytes()).hexdigest()
+        self.assertEqual(oci["annotations"]["io.infinievo.patch_sha256"], cum_sha)
 
     def test_148_acyclic_imports_any_module_standalone(self):
         """Every infinievo/ and skills/ module imports cleanly in a fresh interpreter (strict acyclic DAG)."""
@@ -1175,14 +1153,14 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
             self.assertEqual(res["paired_sign_tests"]["G"]["wins"], 4)
             self.assertTrue(out_fp.is_file())
 
-    def test_150_dashboard_v53_multilayer_diffs_sha256_badge_and_tamper_alert(self):
-        """render_dashboard.py showcases 3-layer diffs, XML-valid SVGs, live SHA-256 badge, and tamper detection."""
+    def test_150_dashboard_multilayer_diffs_sha256_badge_and_tamper_alert(self):
+        """render_dashboard.py showcases 3-layer compounding diffs, XML-valid SVGs, live SHA-256 badge, and tamper detection."""
         import re
         import shutil
         import xml.etree.ElementTree as ET
         from scripts.render_dashboard import build_dashboard_html
 
-        doc = build_dashboard_html(ROOT, run_dir=ROOT / "records" / "v53_live_pro6000")
+        doc = build_dashboard_html(ROOT, run_dir=ROOT / "records" / "v54_live_pro6000")
         low = doc.lower()
         self.assertNotIn("<script src=", low)
         self.assertNotIn("<link ", low)
@@ -1194,60 +1172,63 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         for token in (
             "InfiniEvoAgent v5.4",
             "SHA-256 CHAIN VERIFIED",
-            "76 Events",
-            "G = 1.1047",
-            "HV = 0.046885",
-            "3/3 Layers",
-            "csrc/cache/kv_cache.hpp",
+            "113 Events",
+            "G = 1.1208",
+            "HV = 0.053445",
+            "3/3 Layers · 2 Promoted",
+            "PROMOTED STEP R03 · 24/24 PASS",
+            "PROMOTED STEP R11 · 24/24 PASS",
+            "csrc/cache/kv_cache.cpp",
             "xmake.lua",
             "engine_config.py",
             "Dual-Vendor Clean-Room 8-Pair A/B Proof",
-            "emp_v53_live_pro6000",
+            "emp_v54_live_pro6000",
         ):
             self.assertIn(token, doc)
 
         # Verify 1-byte ledger tamper flips cryptographic badge RED
         with tempfile.TemporaryDirectory() as td:
-            bad_dir = pathlib.Path(td) / "tampered_v53"
-            shutil.copytree(ROOT / "records" / "v53_live_pro6000", bad_dir)
+            bad_dir = pathlib.Path(td) / "tampered_v54"
+            shutil.copytree(ROOT / "records" / "v54_live_pro6000", bad_dir)
             evp = bad_dir / "events.jsonl"
             evp.write_text(evp.read_text(encoding="utf-8").replace("PROMOTED", "FORGED", 1), encoding="utf-8", newline="\n")
             bad_doc = build_dashboard_html(ROOT, run_dir=bad_dir)
             self.assertIn("SHA-256 CHAIN VERIFICATION FAILED", bad_doc)
             self.assertNotIn("SHA-256 CHAIN VERIFIED", bad_doc)
 
-    def test_151_distill_v53_multilayer_pareto_and_throughput(self):
+    def test_151_distill_multilayer_pareto_and_throughput(self):
         """distill_l3_card_from_run distills 3-layer coverage, exact 3D HV, and throughput without canned diffs."""
         from skills.infini_wiki.distill import distill_l3_card_from_run
 
         with tempfile.TemporaryDirectory() as td:
-            res = distill_l3_card_from_run(ROOT / "records" / "v53_live_pro6000", td)
+            res = distill_l3_card_from_run(ROOT / "records" / "v54_live_pro6000", td)
             self.assertTrue(res["ok"])
-            self.assertEqual(res["verified_events"], 76)
+            self.assertEqual(res["verified_events"], 113)
             self.assertEqual(res["promoted_layers"], ["engine"])
-            self.assertEqual(set(res["visited_layers"]), {"engine=3", "kernel=1", "build_runtime=1"})
+            self.assertEqual(set(res["visited_layers"]), {"engine=4", "kernel=3", "build_runtime=2"})
             txt = pathlib.Path(res["card_path"]).read_text(encoding="utf-8")
-            self.assertIn("hypervolume=0.046885", txt)
+            self.assertIn("hypervolume=0.053445", txt)
             self.assertIn("Batch-4", txt)
-            self.assertNotIn("num_blocks: int = 64", txt)
+            self.assertNotIn("num_blocks: int = 16", txt)
 
     def test_152_compare_series_renders_layer_column_when_present(self):
         """render_compare_series includes RSIBench Layer column when series entries carry layer metadata."""
         from skills.profiler_report.report import render_compare_series
 
-        rs = json.loads((ROOT / "records" / "v53_live_pro6000" / "run_summary.json").read_text(encoding="utf-8"))
+        rs = json.loads((ROOT / "records" / "v54_live_pro6000" / "run_summary.json").read_text(encoding="utf-8"))
         md = render_compare_series(rs["series_metrics"])
         self.assertIn("| Layer |", md)
         self.assertIn("`baseline`", md)
         self.assertIn("`engine`", md)
-        self.assertIn("1.1047", md)
+        self.assertIn("1.0845", md)
+        self.assertIn("1.1208", md)
 
-    def test_153_v53_live_dashboard_html_verified_offline_zero_cdn(self):
-        """Committed records/v53_live_pro6000/dashboard.html is zero-CDN, XML-valid, and showcases all 3 layers."""
+    def test_153_live_dashboard_html_verified_offline_zero_cdn(self):
+        """Committed records/v54_live_pro6000/dashboard.html is zero-CDN, XML-valid, and showcases all 3 layers."""
         import re
         import xml.etree.ElementTree as ET
 
-        dash = (ROOT / "records" / "v53_live_pro6000" / "dashboard.html").read_text(encoding="utf-8")
+        dash = (ROOT / "records" / "v54_live_pro6000" / "dashboard.html").read_text(encoding="utf-8")
         low = dash.lower()
         self.assertNotIn("<script src=", low)
         self.assertNotIn("<link ", low)
@@ -1256,7 +1237,7 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         self.assertEqual(len(svgs), 3)
         for svg_txt in svgs:
             ET.fromstring(svg_txt)
-        for tok in ("G = 1.1047", "HV = 0.046885", "SHA-256 CHAIN VERIFIED", "csrc/cache/kv_cache.hpp", "xmake.lua"):
+        for tok in ("G = 1.1208", "HV = 0.053445", "SHA-256 CHAIN VERIFIED", "csrc/cache/kv_cache.cpp", "xmake.lua"):
             self.assertIn(tok, dash)
 
     def test_154_reproduce_cleanroom_script_invokes_registered_cli_subcommand(self):
@@ -1264,7 +1245,7 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         txt = (ROOT / "scripts" / "reproduce_cleanroom_ab_and_edge.sh").read_text(encoding="utf-8")
         self.assertIn("-m infinievo verify-ab", txt)
         parser = build_parser()
-        # Confirm subcommand is genuinely registered (not dead v4.7 leftover)
+        # Confirm subcommand is genuinely registered in the unified CLI
         sub_actions = [a for a in parser._actions if hasattr(a, "choices") and isinstance(a.choices, dict)]
         self.assertTrue(any("verify-ab" in a.choices for a in sub_actions))
 
@@ -1471,8 +1452,8 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
         from scripts.render_dashboard import build_dashboard_html
 
         with tempfile.TemporaryDirectory() as td:
-            sim_dir = pathlib.Path(td) / "zero_gates_v53"
-            shutil.copytree(ROOT / "records" / "v53_live_pro6000", sim_dir)
+            sim_dir = pathlib.Path(td) / "zero_gates_v54"
+            shutil.copytree(ROOT / "records" / "v54_live_pro6000", sim_dir)
             pa_fp = sim_dir / "pareto_archive.json"
             pa = json.loads(pa_fp.read_text(encoding="utf-8"))
             for ent in pa.get("entries") or []:
@@ -1708,6 +1689,7 @@ class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
             "HV = 0.053445",
             "3/3 Layers · 2 Promoted",
             "CUMULATIVE PROMOTED (R03+R11) · 24/24 PASS",
+            "PROMOTED STEP R03 · 24/24 PASS",
             "PROMOTED STEP R11 · 24/24 PASS",
             "nvidia_bf16_v54_r11_16blk",
             "+6543.2",

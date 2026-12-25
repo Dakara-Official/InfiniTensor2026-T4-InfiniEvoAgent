@@ -38,7 +38,6 @@ from typing import Any, Callable
 from ..backend import JSONTruncationError, LocalInfiniLMBackend
 from ..edit import (
     CPP_EXTENSIONS,
-    EditHunk,
     apply_edit_hunks,
     git_changed_files,
     git_diff_text,
@@ -141,7 +140,7 @@ class RLCRRunSummary:
 
 
 BUILDER_SYSTEM_PROMPT = (
-    "You are the Builder agent inside InfiniEvoAgent v5.3 (Humanize Judgement Engineering). "
+    "You are the Builder agent inside InfiniEvoAgent v5.4 (Humanize Judgement Engineering). "
     "You optimize an edge inference engine strictly inside the frozen PlanContract allowed scope. "
     "You MUST ground every proposal in observed profiler telemetry and target source files. "
     "For C++/CUDA kernel edits, prefer compact mode='line_range' (start_line, end_line, expected_anchor, new_text) "
@@ -151,7 +150,7 @@ BUILDER_SYSTEM_PROMPT = (
 )
 
 REVIEWER_SYSTEM_PROMPT = (
-    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.3. "
+    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.4. "
     "You run in a completely isolated context window and NEVER trust Builder narratives. "
     "Evaluate ONLY the unified git diff, the 24 deterministic mechanical gate results, "
     "the quality parity oracle, and measured profiler deltas. "

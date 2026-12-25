@@ -6,7 +6,7 @@ import json
 import pathlib
 from typing import Any
 
-from skills.infini_wiki.wiki_cli import InfiniWiki, WikiCard
+from skills.infini_wiki.wiki_cli import InfiniWiki
 from .adapters import ProfileSnapshot, profile_with_adapter
 
 

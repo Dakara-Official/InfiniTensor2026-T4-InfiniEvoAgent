@@ -12,7 +12,7 @@ import hashlib
 import json
 import pathlib
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Any
 
 from ..rsibench.action_space import LAYER_ALLOWED_PREFIXES, VALID_RSIBENCH_LAYERS

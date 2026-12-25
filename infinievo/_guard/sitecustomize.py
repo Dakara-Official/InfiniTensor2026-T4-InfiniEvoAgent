@@ -1,9 +1,9 @@
-# InfiniEvoAgent v5.3 Rule-1 network guard (loaded via PYTHONPATH as sitecustomize in subprocesses).
+# InfiniEvoAgent v5.4 Rule-1 network guard (loaded via PYTHONPATH as sitecustomize in subprocesses).
 # Blocks non-loopback connects and optionally blocks a specific local port for isolated tool workers.
 import os as _os
 import socket as _socket
 
-_PORT = int(_os.environ.get("INFINIEVO_BLOCK_PORT", _os.environ.get("REPOPILOT_BLOCK_PORT", "0")) or 0)
+_PORT = int(_os.environ.get("INFINIEVO_BLOCK_PORT", "0") or 0)
 _LOOP = ("127.0.0.1", "::1", "localhost")
 _orig_connect = _socket.socket.connect
 _orig_connect_ex = _socket.socket.connect_ex

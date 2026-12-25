@@ -1020,14 +1020,14 @@ class TestRSIBenchAndAntiCheat(unittest.TestCase):
             self.assertEqual(cfg.read_text(encoding="utf-8").count("pool_blocks: int = 128"), 2)
             self.assertIn('"kind":"builder_ambiguous_edit_redirect"', (ws / "events.jsonl").read_text(encoding="utf-8"))
 
-    def test_79_v5_live_pro6000_contract_and_ledger_verified(self):
-        live_dir = ROOT / "records" / "v5_live_pro6000"
+    def test_79_live_pro6000_contract_and_ledger_verified(self):
+        live_dir = ROOT / "records" / "v54_live_pro6000"
         ok_chain, n_events, head = verify_hash_chain(live_dir)
         self.assertTrue(ok_chain)
-        self.assertEqual(n_events, 42)
-        self.assertEqual(head, "4a5a24033aeadee9df45235c668cc76e74dbc787db92f72052216e0a4bcc3d63")
+        self.assertEqual(n_events, 113)
+        self.assertEqual(head, "fa2988dce866ede33cd9ef00b161130f9b27bd7e791052d8119d06eae88011af")
         ok_contract, msg = verify_contract_integrity(
-            live_dir, "9c3ab999128077588755dc559e76ada34c191c884481de55d1e9177b0a2e72d0"
+            live_dir, "efdf1e815dcc37ef267c798865e0cf24ea32057e5c69281ec5d71b9afcd64d90"
         )
         self.assertTrue(ok_contract, msg)
         summary = json.loads((live_dir / "run_summary.json").read_text(encoding="utf-8"))
@@ -1036,6 +1036,9 @@ class TestRSIBenchAndAntiCheat(unittest.TestCase):
         g3 = json.loads((live_dir / "gates" / "round_03_gates_24.json").read_text(encoding="utf-8"))
         self.assertTrue(g3["all_passed"])
         self.assertEqual(g3["passed"], 24)
+        g11 = json.loads((live_dir / "gates" / "round_11_gates_24.json").read_text(encoding="utf-8"))
+        self.assertTrue(g11["all_passed"])
+        self.assertEqual(g11["passed"], 24)
         g4 = json.loads((live_dir / "gates" / "round_04_gates_24.json").read_text(encoding="utf-8"))
         self.assertFalse(g4["all_passed"])
         self.assertEqual(g4["failed_ids"], ["G-PERF-05"])

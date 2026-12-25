@@ -134,19 +134,19 @@ class TestRSIBenchParetoArchive(unittest.TestCase):
 class TestInfiniWikiL3Distillation(unittest.TestCase):
     def test_89_distill_l3_from_verified_live_pro6000_run(self):
         with tempfile.TemporaryDirectory() as td:
-            res = distill_l3_card_from_run(ROOT / "records" / "v5_live_pro6000", td)
+            res = distill_l3_card_from_run(ROOT / "records" / "v54_live_pro6000", td)
             self.assertTrue(res["ok"])
             self.assertEqual(res["confidence"], "L3")
-            self.assertEqual(res["verified_events"], 42)
+            self.assertEqual(res["verified_events"], 113)
             self.assertEqual(res["promoted_rounds"], 2)
-            self.assertEqual(res["rolled_back_rounds"], 1)
+            self.assertEqual(res["rolled_back_rounds"], 7)
             card_txt = pathlib.Path(res["card_path"]).read_text(encoding="utf-8")
             self.assertIn("confidence: L3", card_txt)
-            self.assertIn("34660.0 MiB to 18532.0 MiB", card_txt)
+            self.assertIn("34660.0 MiB to 16804.0 MiB", card_txt)
 
     def test_90_distill_refuses_tampered_sha256_ledger(self):
         with tempfile.TemporaryDirectory() as td:
-            src = ROOT / "records" / "v5_live_pro6000"
+            src = ROOT / "records" / "v54_live_pro6000"
             bad_dir = pathlib.Path(td) / "tampered"
             shutil.copytree(src, bad_dir)
             evp = bad_dir / "events.jsonl"
@@ -167,7 +167,7 @@ class TestInfiniWikiL3Distillation(unittest.TestCase):
             env["PYTHONDONTWRITEBYTECODE"] = "1"
             env["PYTHONPATH"] = str(ROOT)
             proc = subprocess.run(
-                [sys.executable, "-B", "-m", "infinievo", "wiki", "distill", "--run-dir", str(ROOT / "records" / "v5_live_pro6000"), "--out-dir", td],
+                [sys.executable, "-B", "-m", "infinievo", "wiki", "distill", "--run-dir", str(ROOT / "records" / "v54_live_pro6000"), "--out-dir", td],
                 env=env, capture_output=True, text=True, timeout=20,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -178,7 +178,7 @@ class TestInfiniWikiL3Distillation(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             cards_copy = pathlib.Path(td) / "cards"
             shutil.copytree(ROOT / "skills" / "infini_wiki" / "cards", cards_copy)
-            distill_l3_card_from_run(ROOT / "records" / "v5_live_pro6000", cards_copy)
+            distill_l3_card_from_run(ROOT / "records" / "v54_live_pro6000", cards_copy)
             wiki = InfiniWiki(cards_copy)
             ok, errs = wiki.validate()
             self.assertTrue(ok, errs)
@@ -188,8 +188,9 @@ class TestInfiniWikiL3Distillation(unittest.TestCase):
 
     def test_94_distilled_l3_card_contains_zero_canned_diffs_or_cloud_apis(self):
         with tempfile.TemporaryDirectory() as td:
-            res = distill_l3_card_from_run(ROOT / "records" / "v5_live_pro6000", td)
+            res = distill_l3_card_from_run(ROOT / "records" / "v54_live_pro6000", td)
             txt = pathlib.Path(res["card_path"]).read_text(encoding="utf-8")
+            self.assertNotIn("num_blocks: int = 16", txt)
             self.assertNotIn("num_blocks: int = 64", txt)
             self.assertNotIn("diff --git", txt)
             self.assertNotIn("api.openai.com", txt)
@@ -274,7 +275,7 @@ class TestOfflineHtmlDashboard(unittest.TestCase):
 
     def test_103_dashboard_embeds_verified_metrics(self):
         doc = build_dashboard_html(ROOT)
-        for val in ("1.1063", "18532", "1.0999", "1.0976", "13281", "52.58", "174.88", "24/24 Gates"):
+        for val in ("1.1208", "16804", "1.0999", "1.0976", "13281", "52.58", "174.88", "24/24 Gates"):
             self.assertIn(val, doc)
         self.assertNotIn("0/24 Gates", doc)
 
@@ -294,7 +295,7 @@ class TestOfflineHtmlDashboard(unittest.TestCase):
 
 class TestV51MultilayerCampaignScript(unittest.TestCase):
     def test_105_multilayer_script_exists_and_enforces_local_only(self):
-        sp = ROOT / "scripts" / "run_v53_multilayer_pro6000.sh"
+        sp = ROOT / "scripts" / "run_multilayer_pro6000.sh"
         self.assertTrue(sp.is_file())
         txt = sp.read_text(encoding="utf-8")
         self.assertIn("INFINIEVO_LOCAL_ONLY=1", txt)
@@ -303,13 +304,14 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertIn("unset HTTP_PROXY HTTPS_PROXY", txt)
 
     def test_106_multilayer_script_runs_full_stage3_pipeline(self):
-        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        txt = (ROOT / "scripts" / "run_multilayer_pro6000.sh").read_text(encoding="utf-8")
         for token in ("verify-chain", "wiki distill", "autotune conformance", "build_oci_layer.sh", "render_dashboard.py"):
             self.assertIn(token, txt)
 
     def test_107_multilayer_script_zero_hardcoded_winning_diffs_or_cloud_urls(self):
-        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        txt = (ROOT / "scripts" / "run_multilayer_pro6000.sh").read_text(encoding="utf-8")
         self.assertNotIn("num_blocks: int = 64", txt)
+        self.assertNotIn("num_blocks: int = 16", txt)
         self.assertNotIn("api.openai.com", txt)
         self.assertNotIn("api.anthropic.com", txt)
 
@@ -486,26 +488,26 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertFalse(by_prof["nan_gpu"]["passed"])
         self.assertTrue(by_prof["ok_cpu"]["passed"])
 
-    def test_115_v52_live_pro6000_chain_and_pareto_archive_verified(self):
+    def test_115_v54_live_pro6000_chain_and_pareto_archive_verified(self):
         from infinievo.humanize.ledger import verify_hash_chain
 
-        rdir = ROOT / "records" / "v52_live_pro6000"
+        rdir = ROOT / "records" / "v54_live_pro6000"
         ok, n_ev, head = verify_hash_chain(rdir)
         self.assertTrue(ok)
-        self.assertEqual(n_ev, 27)
-        self.assertTrue(head.startswith("5c770affcfd1"))
+        self.assertEqual(n_ev, 113)
+        self.assertTrue(head.startswith("fa2988dce866"))
         pa = ParetoArchive.load(rdir / "pareto_archive.json")
-        self.assertEqual([e.entry_id for e in pa.pareto_frontier()], ["round_01"])
-        self.assertAlmostEqual(pa.hypervolume_proxy(), 0.040416, places=6)
-        self.assertEqual(pa.select_next_layer_ucb(), "kernel")
+        self.assertEqual([e.entry_id for e in pa.pareto_frontier()], ["round_11"])
+        self.assertAlmostEqual(pa.hypervolume_proxy(), 0.053445, places=6)
+        self.assertEqual(pa.select_next_layer_ucb(), "build_runtime")
         ldd_txt = (rdir / "host_ldd.txt").read_text(encoding="utf-8").lower()
         self.assertNotIn("libtorch", ldd_txt)
         self.assertNotIn("libc10", ldd_txt)
 
-    def test_116_v52_live_distilled_l3_card_validates_with_base_wiki(self):
+    def test_116_v54_live_distilled_l3_card_validates_with_base_wiki(self):
         from skills.infini_wiki.wiki_cli import WikiCard, _parse_frontmatter
 
-        card_fp = ROOT / "records" / "v52_live_pro6000" / "distilled_wiki" / "emp_v52_live_pro6000.md"
+        card_fp = ROOT / "records" / "v54_live_pro6000" / "distilled_wiki" / "emp_v54_live_pro6000.md"
         txt = card_fp.read_text(encoding="utf-8")
         meta, body = _parse_frontmatter(txt, card_fp)
         wiki = InfiniWiki(ROOT / "skills" / "infini_wiki" / "cards")
@@ -519,21 +521,21 @@ class TestV51MultilayerCampaignScript(unittest.TestCase):
         self.assertTrue(ok, errs)
         self.assertEqual(meta["confidence"], "L3")
 
-    def test_117_v52_live_conformance_oci_and_dashboard_verified(self):
-        rdir = ROOT / "records" / "v52_live_pro6000"
+    def test_117_v54_live_conformance_oci_and_dashboard_verified(self):
+        rdir = ROOT / "records" / "v54_live_pro6000"
         conf = json.loads((rdir / "conformance" / "conformance_report.json").read_text(encoding="utf-8"))
         self.assertEqual(conf["total_checks"], 12)
         oci = json.loads((rdir / "oci_layer_manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(oci["layers"][0]["size"], 40960)
-        self.assertTrue(str(oci["layers"][0]["digest"]).startswith("sha256:ec74785b"))
+        self.assertTrue(str(oci["layers"][0]["digest"]).startswith("sha256:eb5164c2"))
         dash = (rdir / "dashboard.html").read_text(encoding="utf-8")
-        self.assertIn("G = 1.0791", dash)
+        self.assertIn("G = 1.1208", dash)
         self.assertIn("24/24 Gates", dash)
         self.assertIn("<svg viewBox=", dash)
         self.assertNotIn("<script src=", dash.lower())
 
     def test_118_multilayer_script_uses_canonical_infinilm_server_flags(self):
-        txt = (ROOT / "scripts" / "run_v53_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        txt = (ROOT / "scripts" / "run_multilayer_pro6000.sh").read_text(encoding="utf-8")
         for flag in ("--model ", "--device nvidia", "--attn flash-attn", "--awq", "CUDA_VISIBLE_DEVICES="):
             self.assertIn(flag, txt)
 

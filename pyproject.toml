@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "infinievo"
 version = "5.4.0"
-description = "InfiniEvoAgent v5.3 — Humanize Judgement Engineering x KDA Skills x RSIBench-Infra Autonomous Edge Inference Evolution for InfiniLM"
+description = "InfiniEvoAgent v5.4 — Humanize Judgement Engineering x KDA Skills x RSIBench-Infra Autonomous Edge Inference Evolution for InfiniLM"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

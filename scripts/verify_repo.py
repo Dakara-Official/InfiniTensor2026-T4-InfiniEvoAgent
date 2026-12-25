@@ -8,7 +8,7 @@ Checks:
   4. Python AST syntax check across all .py files
   5. InfiniWiki YAML schema & zero dead cross-card links
   6. Full v5.4 Humanize x KDA x RSIBench-Infra test suite under -W error::ResourceWarning
-  7. Cryptographic SHA-256 hash chain verification on records/ (and v5 live ledger if present)
+  7. Cryptographic SHA-256 hash chain verification on records/ (597) and records/v54_live_pro6000/ (113)
   8. Relative markdown link integrity & public-repo secret/local-path safety
 """
 import ast
@@ -117,7 +117,7 @@ def main() -> int:
     if u.returncode != 0 or n_tests < 160 or "\nOK" not in u.stderr:
         errors.append(f"Unit tests failed (rc={u.returncode}, ran={n_tests}): {u.stderr[-500:]}")
 
-    # 7. Live cryptographic SHA-256 chain check on records/ (+ v5 live run if present)
+    # 7. Live cryptographic SHA-256 chain verification (MetaX C550 trajectory + PRO 6000 v5.4 compounding RLCR)
     c = subprocess.run(
         [sys.executable, "-B", "-m", "infinievo", "verify-chain", "--run-dir", "records"],
         cwd=str(ROOT), env=env, capture_output=True, text=True,
@@ -131,9 +131,6 @@ def main() -> int:
 
     v5_events_note = ""
     for rel_dir, expected_n in (
-        ("records/v5_live_pro6000", 42),
-        ("records/v52_live_pro6000", 27),
-        ("records/v53_live_pro6000", 76),
         ("records/v54_live_pro6000", 113),
     ):
         live_dir = ROOT / rel_dir

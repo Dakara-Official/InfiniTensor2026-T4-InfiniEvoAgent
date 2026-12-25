@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Portable InfiniLM Edge Build Script (supports cpu, metax, cuda, ascend; x86_64 & aarch64, v4.7.0)
+# Portable InfiniLM Edge Build Script (supports cpu, metax, cuda, ascend; x86_64 & aarch64, v5.4)
 # Usage:
 #   ./build_edge.sh --source-dir /path/to/evolved_infinilm --prefix /path/to/edge_install \
 #                   --backend cpu|metax|cuda|ascend|auto [--with-torch ON|OFF] [--with-ccl ON|OFF] [--jobs 8]

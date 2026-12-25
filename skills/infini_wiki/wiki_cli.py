@@ -12,7 +12,7 @@ import argparse
 import json
 import pathlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 REQUIRED_FIELDS = ("id", "title", "category", "confidence", "hardware", "metrics", "related_cards", "source")

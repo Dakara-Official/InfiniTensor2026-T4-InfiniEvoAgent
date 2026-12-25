@@ -717,7 +717,7 @@ def build_dashboard_html(
 ) -> str:
     """Build a self-contained offline HTML dashboard from verified repo JSON/JSONL/diff records."""
     root = pathlib.Path(repo_root)
-    live_dir = pathlib.Path(run_dir) if run_dir is not None else (root / "records" / "v5_live_pro6000")
+    live_dir = pathlib.Path(run_dir) if run_dir is not None else (root / "records" / "v54_live_pro6000")
 
     run_sum = json.loads((live_dir / "run_summary.json").read_text(encoding="utf-8"))
     ab_c550 = json.loads((root / "records" / "ab_metax_c550.json").read_text(encoding="utf-8"))
@@ -1140,7 +1140,7 @@ function filterDiffs(filter, btn) {{
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Render self-contained offline HTML evolution dashboard")
     p.add_argument("--repo-root", default=str(ROOT))
-    p.add_argument("--run-dir", default=None, help="Optional RLCR run directory (defaults to records/v5_live_pro6000)")
+    p.add_argument("--run-dir", default=None, help="Optional RLCR run directory (defaults to records/v54_live_pro6000)")
     p.add_argument("--out", required=True, help="Output HTML path")
     args = p.parse_args(argv)
     doc = build_dashboard_html(args.repo_root, run_dir=args.run_dir)

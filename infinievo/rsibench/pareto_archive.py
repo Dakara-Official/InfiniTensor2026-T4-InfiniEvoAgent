@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import math
 import pathlib
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Any
 
 RSIBENCH_LAYERS: tuple[str, ...] = ("engine", "kernel", "build_runtime")

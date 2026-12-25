@@ -23,7 +23,7 @@ python3 -m skills.infini_wiki.wiki_cli search --query "nvidia vram paged"
 python3 -m skills.infini_wiki.wiki_cli get --id arch_paged_kv_cache
 
 # Distill an L3 empirical card from a SHA-256 verified RLCR ledger
-python3 -m skills.infini_wiki.wiki_cli distill --run-dir records/v5_live_pro6000 --out-dir /tmp/distilled_wiki
+python3 -m skills.infini_wiki.wiki_cli distill --run-dir records/v54_live_pro6000 --out-dir /tmp/distilled_wiki
 
 # Validate YAML frontmatter schema, L1/L2/L3 tags, and zero dead cross-card links
 python3 -m skills.infini_wiki.wiki_cli validate

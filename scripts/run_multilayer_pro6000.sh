@@ -20,9 +20,9 @@ HOST_MODEL_PATH="${HOST_MODEL_PATH:?HOST_MODEL_PATH required (e.g. QuantTrio/Qwe
 TARGET_REPO="${TARGET_REPO:?TARGET_REPO required (clean InfiniLM@3d46cab0 clone)}"
 DEPS_PREFIX="${TARGET_DEPS_PREFIX:?TARGET_DEPS_PREFIX required}"
 TARGET_MODEL_PATH="${TARGET_MODEL_PATH:?TARGET_MODEL_PATH required (e.g. Qwen3-8B or Qwen3-8B-AWQ)}"
-OUTPUT_DIR="${OUTPUT_DIR:-/tmp/v53_multilayer_pro6000}"
+OUTPUT_DIR="${OUTPUT_DIR:-/tmp/v54_multilayer_pro6000}"
 PORT="${PORT:-8120}"
-ROUNDS="${ROUNDS:-8}"
+ROUNDS="${ROUNDS:-12}"
 LAYERS="${LAYERS:-engine,kernel,build_runtime}"
 EDGE_PROFILE="${EDGE_PROFILE:-$ROOT/edge/profiles/edge_cuda_pro6000_paged.env}"
 MAX_TOKENS_BUDGET="${MAX_TOKENS_BUDGET:-600000}"
@@ -59,19 +59,19 @@ if [ -z "${HOST_NUM_BLOCKS:-}" ]; then
 fi
 HOST_BLOCK_SIZE="${HOST_BLOCK_SIZE:-256}"
 HOST_MAX_CACHE_LEN="${HOST_MAX_CACHE_LEN:-$((HOST_NUM_BLOCKS * HOST_BLOCK_SIZE))}"
-echo "[v53-campaign] Detected GPU[$GPU_ID]: ${GPU_NAME} (${GPU_MEM_MIB} MiB, ${CUDA_SM}) -> HOST_NUM_BLOCKS=${HOST_NUM_BLOCKS} (max_cache_len=${HOST_MAX_CACHE_LEN})"
+echo "[multilayer-campaign] Detected GPU[$GPU_ID]: ${GPU_NAME} (${GPU_MEM_MIB} MiB, ${CUDA_SM}) -> HOST_NUM_BLOCKS=${HOST_NUM_BLOCKS} (max_cache_len=${HOST_MAX_CACHE_LEN})"
 
 HOST_PID=""
 cleanup() {
   if [ -n "$HOST_PID" ] && kill -0 "$HOST_PID" 2>/dev/null; then
-    echo "[v53-campaign] Stopping local 27B InfiniLM server (PID=$HOST_PID)..."
+    echo "[multilayer-campaign] Stopping local 27B InfiniLM server (PID=$HOST_PID)..."
     kill -TERM "$HOST_PID" 2>/dev/null || true
     wait "$HOST_PID" 2>/dev/null || true
   fi
 }
 trap cleanup EXIT INT TERM
 
-echo "[v53-campaign] Launching local 27B InfiniLM OpenAI server on 127.0.0.1:${PORT}..."
+echo "[multilayer-campaign] Launching local 27B InfiniLM OpenAI server on 127.0.0.1:${PORT}..."
 HOST_EXTRA_ARGS=()
 case "${HOST_MODEL_PATH,,}" in
   *awq*) HOST_EXTRA_ARGS+=(--awq) ;;
@@ -99,28 +99,28 @@ esac
 ) > "$OUTPUT_DIR/host_server.log" 2>&1 &
 HOST_PID=$!
 
-echo "[v53-campaign] Waiting for local server http://127.0.0.1:${PORT}/v1/models (PID=$HOST_PID)..."
+echo "[multilayer-campaign] Waiting for local server http://127.0.0.1:${PORT}/v1/models (PID=$HOST_PID)..."
 SERVER_READY=0
 for _ in $(seq 1 120); do
   if "$PY" -B -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PORT}/v1/models', timeout=2)" 2>/dev/null; then
-    echo "[v53-campaign] Local 27B InfiniLM server READY."
+    echo "[multilayer-campaign] Local 27B InfiniLM server READY."
     SERVER_READY=1
     break
   fi
   if ! kill -0 "$HOST_PID" 2>/dev/null; then
-    echo "[v53-campaign] ERROR: local 27B server exited early. Tail of host_server.log:" >&2
+    echo "[multilayer-campaign] ERROR: local 27B server exited early. Tail of host_server.log:" >&2
     tail -n 40 "$OUTPUT_DIR/host_server.log" >&2 || true
     exit 1
   fi
   sleep 1
 done
 if [ "$SERVER_READY" -ne 1 ]; then
-  echo "[v53-campaign] ERROR: local 27B server did not become ready within 120s." >&2
+  echo "[multilayer-campaign] ERROR: local 27B server did not become ready within 120s." >&2
   tail -n 40 "$OUTPUT_DIR/host_server.log" >&2 || true
   exit 1
 fi
 
-echo "[v53-campaign] Starting multi-layer RLCR campaign (ROUNDS=$ROUNDS, LAYERS=$LAYERS)..."
+echo "[multilayer-campaign] Starting multi-layer RLCR campaign (ROUNDS=$ROUNDS, LAYERS=$LAYERS)..."
 export PYTHONPATH="$ROOT/infinievo/_guard:$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 EXTRA_RUN_ARGS=()
 [ -n "${ALLOWED_GPU_PIDS:-}" ] && EXTRA_RUN_ARGS+=(--allowed-gpu-pids "$ALLOWED_GPU_PIDS")
@@ -145,7 +145,7 @@ EXTRA_RUN_ARGS=()
   --thinking-mode off \
   --objective "$OBJECTIVE"
 
-echo "[v53-campaign] Verifying SHA-256 EventLedger & running Stage-3 distillation/conformance/OCI..."
+echo "[multilayer-campaign] Verifying SHA-256 EventLedger & running Stage-3 distillation/conformance/OCI..."
 "$PY" -B -m infinievo verify-chain --run-dir "$OUTPUT_DIR"
 "$PY" -B -m infinievo wiki distill --run-dir "$OUTPUT_DIR" --out-dir "$OUTPUT_DIR/distilled_wiki"
 "$PY" -B -m infinievo autotune conformance --repo-root "$ROOT" --out-dir "$OUTPUT_DIR/conformance"
@@ -154,4 +154,4 @@ OCI_PATCH_ARG=()
 bash "$ROOT/docker/build_oci_layer.sh" --backend cuda --out-dir "$OUTPUT_DIR/oci_cuda" "${OCI_PATCH_ARG[@]}"
 "$PY" -B "$ROOT/scripts/render_dashboard.py" --repo-root "$ROOT" --run-dir "$OUTPUT_DIR" --out "$OUTPUT_DIR/dashboard.html"
 
-echo "[v53-campaign] COMPLETE — all verified artifacts saved in $OUTPUT_DIR"
+echo "[multilayer-campaign] COMPLETE — all verified artifacts saved in $OUTPUT_DIR"

@@ -1,4 +1,4 @@
-# InfiniEvoAgent v5.3 runtime environment (parameterized; sourced by automation scripts)
+# InfiniEvoAgent v5.4 runtime environment (parameterized; sourced by automation scripts)
 export WORKDIR="${WORKDIR:-/data/contest/t4-agent-p2}"
 [ -n "${MACA_ENV_SCRIPT:-}" ] && [ -f "${MACA_ENV_SCRIPT}" ] && source "${MACA_ENV_SCRIPT}"
 [ -z "${MACA_ENV_SCRIPT:-}" ] && [ -f /data/contest/env_maca_common.sh ] && source /data/contest/env_maca_common.sh

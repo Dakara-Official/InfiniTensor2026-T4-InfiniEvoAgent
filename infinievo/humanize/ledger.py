@@ -7,8 +7,8 @@ decision is chained via:
 with GENESIS = "0" * 64 and a sidecar `.sha256` manifest (`chain_head`,
 `events`, `<file_sha256>  <filename>`).
 
-Compatible with both v5.0 `events.jsonl` / `events.sha256` and v4.x
-`trajectory.jsonl` / `trajectory.sha256` logs.
+Compatible with both `events.jsonl` / `events.sha256` and `trajectory.jsonl` /
+`trajectory.sha256` audit ledgers.
 """
 from __future__ import annotations
 
