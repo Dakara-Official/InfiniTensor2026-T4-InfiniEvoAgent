@@ -1,0 +1,13 @@
+diff --git a/csrc/cache/kv_cache.hpp b/csrc/cache/kv_cache.hpp
+index 2b7c3f88..dbbd4b42 100644
+--- a/csrc/cache/kv_cache.hpp
++++ b/csrc/cache/kv_cache.hpp
+@@ -53,7 +53,7 @@ infinilm::runtime::Tensor create_layer_kv_cache(
+ class PagedKVCacheConfig final : public CacheConfig {
+ public:
+     PagedKVCacheConfig(
+-        size_t num_blocks,
++        size_t num_blocks = 128,  // Reduced from 512 to save VRAM on edge
+         size_t block_size = 256,
+         size_t max_batch_size = 1);
+ 

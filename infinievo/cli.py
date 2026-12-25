@@ -20,6 +20,7 @@ from .rsibench.cleanroom import (
     restore_native_snapshot,
     snapshot_native_binaries,
     verify_patch_roundtrip,
+    wait_for_gpu_quiet,
 )
 
 
@@ -162,6 +163,7 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
     }
 
     def baseline_profiler() -> dict[str, Any]:
+        wait_for_gpu_quiet(args.device, args.gpu_id, max_wait_s=45.0, max_util_pct=5)
         rep = _run_edge_probe_metrics(
             target_repo=target_repo,
             deps_prefix=deps_prefix,
@@ -192,8 +194,15 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
         bld = run_incremental_build(repo_path, files, deps_prefix=deps_prefix)
         if not bld.ok:
             return EvaluationOutcome(build_ok=False, build_detail=bld.detail, ldd_has_torch=bld.ldd_has_torch)
-        allow_pids = {args.host_server_pid} if args.host_server_pid else None
-        idle_ok, _ = check_gpu_preflight_idle(args.device, args.gpu_id, allowed_pids=allow_pids)
+        allow_pids: set[int] = set()
+        if args.host_server_pid:
+            allow_pids.add(int(args.host_server_pid))
+        for tok in str(args.allowed_gpu_pids or "").split(","):
+            tok = tok.strip()
+            if tok.isdigit():
+                allow_pids.add(int(tok))
+        idle_ok, _ = check_gpu_preflight_idle(args.device, args.gpu_id, allowed_pids=allow_pids or None)
+        wait_for_gpu_quiet(args.device, args.gpu_id, max_wait_s=30.0, max_util_pct=5)
         try:
             cand_rep = _run_edge_probe_metrics(
                 target_repo=repo_path,
@@ -240,7 +249,14 @@ def _cmd_run_rlcr(args: argparse.Namespace) -> int:
         restore_native_snapshot(repo_path, snap_dir, state["parent_sha"])
 
     engine = RLCREngine(
-        RLCRConfig(target_repo=target_repo, workspace_dir=ws_dir, contract=contract),
+        RLCRConfig(
+            target_repo=target_repo,
+            workspace_dir=ws_dir,
+            contract=contract,
+            builder_max_tokens=args.builder_max_tokens,
+            kernel_max_tokens=args.kernel_max_tokens,
+            max_hunk_lines=args.max_hunk_lines,
+        ),
         backend,
         baseline_profiler_fn=baseline_profiler,
         evaluator_fn=evaluator,
@@ -278,11 +294,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--device", default="cuda", choices=("cuda", "metax", "ascend", "cpu"))
     p_run.add_argument("--gpu-id", type=int, default=0)
     p_run.add_argument("--host-server-pid", type=int, default=None, help="Optional local InfiniLM host PID on 1-GPU hosts")
+    p_run.add_argument("--allowed-gpu-pids", default="", help="Optional comma-separated idle resident GPU PIDs on shared hosts")
     p_run.add_argument("--layers", default="engine,kernel,build_runtime")
     p_run.add_argument("--rounds", type=int, default=4)
     p_run.add_argument("--oracle-prompts", type=int, default=6)
     p_run.add_argument("--min-gain", type=float, default=1.015)
     p_run.add_argument("--max-tokens-budget", type=int, default=200000)
+    p_run.add_argument("--builder-max-tokens", type=int, default=4096)
+    p_run.add_argument("--kernel-max-tokens", type=int, default=6144)
+    p_run.add_argument("--max-hunk-lines", type=int, default=160)
     p_run.add_argument("--vram-budget-mib", type=int, default=None)
     p_run.add_argument("--require-zero-torch", action="store_true")
     p_run.add_argument("--thinking-mode", default="adaptive", choices=("adaptive", "off", "on"))

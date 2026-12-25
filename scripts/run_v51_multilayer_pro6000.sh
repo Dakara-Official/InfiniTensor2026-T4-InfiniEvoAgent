@@ -24,7 +24,10 @@ PORT="${PORT:-8120}"
 ROUNDS="${ROUNDS:-8}"
 LAYERS="${LAYERS:-engine,kernel,build_runtime}"
 EDGE_PROFILE="${EDGE_PROFILE:-$ROOT/edge/profiles/edge_cuda_pro6000_paged.env}"
-MAX_TOKENS_BUDGET="${MAX_TOKENS_BUDGET:-450000}"
+MAX_TOKENS_BUDGET="${MAX_TOKENS_BUDGET:-600000}"
+BUILDER_MAX_TOKENS="${BUILDER_MAX_TOKENS:-4096}"
+KERNEL_MAX_TOKENS="${KERNEL_MAX_TOKENS:-6144}"
+MAX_HUNK_LINES="${MAX_HUNK_LINES:-160}"
 OBJECTIVE="${OBJECTIVE:-Optimize InfiniLM end-to-end edge inference decode throughput, cold-start latency, and VRAM footprint across Python engine and C++/CUDA kernel layers while preserving bit-exact greedy parity and zero-Torch linkage.}"
 
 mkdir -p "$OUTPUT_DIR"
@@ -118,6 +121,8 @@ fi
 
 echo "[v51-campaign] Starting multi-layer RLCR campaign (ROUNDS=$ROUNDS, LAYERS=$LAYERS)..."
 export PYTHONPATH="$ROOT/infinievo/_guard:$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+EXTRA_RUN_ARGS=()
+[ -n "${ALLOWED_GPU_PIDS:-}" ] && EXTRA_RUN_ARGS+=(--allowed-gpu-pids "$ALLOWED_GPU_PIDS")
 "$PY" -B -m infinievo run \
   --target-repo "$TARGET_REPO" \
   --deps-prefix "$DEPS_PREFIX" \
@@ -128,9 +133,13 @@ export PYTHONPATH="$ROOT/infinievo/_guard:$ROOT${PYTHONPATH:+:$PYTHONPATH}"
   --device cuda \
   --gpu-id "$GPU_ID" \
   --host-server-pid "$HOST_PID" \
+  "${EXTRA_RUN_ARGS[@]}" \
   --layers "$LAYERS" \
   --rounds "$ROUNDS" \
   --max-tokens-budget "$MAX_TOKENS_BUDGET" \
+  --builder-max-tokens "$BUILDER_MAX_TOKENS" \
+  --kernel-max-tokens "$KERNEL_MAX_TOKENS" \
+  --max-hunk-lines "$MAX_HUNK_LINES" \
   --require-zero-torch \
   --thinking-mode off \
   --objective "$OBJECTIVE"
@@ -139,7 +148,9 @@ echo "[v51-campaign] Verifying SHA-256 EventLedger & running Stage-3 distillatio
 "$PY" -B -m infinievo verify-chain --run-dir "$OUTPUT_DIR"
 "$PY" -B -m infinievo wiki distill --run-dir "$OUTPUT_DIR" --out-dir "$OUTPUT_DIR/distilled_wiki"
 "$PY" -B -m infinievo autotune conformance --repo-root "$ROOT" --out-dir "$OUTPUT_DIR/conformance"
-bash "$ROOT/docker/build_oci_layer.sh" --backend cuda --out-dir "$OUTPUT_DIR/oci_cuda"
+OCI_PATCH_ARG=()
+[ -f "$OUTPUT_DIR/cumulative.patch" ] && OCI_PATCH_ARG=(--patch "$OUTPUT_DIR/cumulative.patch")
+bash "$ROOT/docker/build_oci_layer.sh" --backend cuda --out-dir "$OUTPUT_DIR/oci_cuda" "${OCI_PATCH_ARG[@]}"
 "$PY" -B "$ROOT/scripts/render_dashboard.py" --repo-root "$ROOT" --run-dir "$OUTPUT_DIR" --out "$OUTPUT_DIR/dashboard.html"
 
 echo "[v51-campaign] COMPLETE — all verified artifacts saved in $OUTPUT_DIR"

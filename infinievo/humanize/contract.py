@@ -19,8 +19,8 @@ VALID_DEVICES = frozenset({"cuda", "metax", "ascend", "cpu"})
 VALID_RSIBENCH_LAYERS = frozenset({"engine", "kernel", "build_runtime"})
 
 LAYER_ALLOWED_PREFIXES: dict[str, tuple[str, ...]] = {
-    "engine": ("python/", "csrc/config/", "csrc/models/", "csrc/engine/", "csrc/cache/", "csrc/weights/", "csrc/layers/", "csrc/quantization/", "csrc/runtime/", "src/"),
-    "kernel": ("csrc/ops/", "csrc/kernels/", "src/native/", "src/ninetoothed/", "src/linked/", "python/ninetoothed/"),
+    "engine": ("python/", "csrc/config/", "csrc/engine/", "csrc/weights/", "csrc/quantization/", "csrc/runtime/", "src/"),
+    "kernel": ("csrc/ops/", "csrc/kernels/", "csrc/cache/", "csrc/execution/", "csrc/layers/", "csrc/models/", "src/native/", "src/ninetoothed/", "src/linked/", "python/ninetoothed/"),
     "build_runtime": ("xmake.lua", "CMakeLists.txt", "cmake/", "edge/", "configs/", "docker/"),
 }
 

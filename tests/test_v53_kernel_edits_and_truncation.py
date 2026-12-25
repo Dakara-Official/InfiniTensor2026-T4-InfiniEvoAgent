@@ -1,0 +1,1098 @@
+"""Unit & integration test suite for InfiniEvoAgent v5.3 upgrades (tests 119-147).
+
+Covers:
+  - Compact `line_range` edit mode (anchor guard, bounds check, max_hunk_lines cap, atomic rollback)
+  - Strict pure-stdlib `unified_diff` edit mode (multi-hunk, pure insertion, context-mismatch rollback, path guard)
+  - Lexer-aware C++/CUDA balanced delimiter guard (comments, strings, raw strings, C++14 digit separators)
+  - Truncation-aware `LocalInfiniLMBackend.chat_json` recovery (1.5x max_tokens bump, JSONTruncationError, temperature diversity)
+  - End-to-end Multi-Layer (`engine` + `kernel` C++) RLCR promotion with live ParetoArchive HV + SHA-256 ledger
+  - CLI `--builder-max-tokens` / `--kernel-max-tokens` / `--max-hunk-lines` & campaign script checks
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from infinievo.backend import JSONTruncationError, LocalInfiniLMBackend
+from infinievo.cli import build_parser
+from infinievo.edit import (
+    EditHunk,
+    EditPolicyError,
+    apply_edit_hunks,
+    parse_edit_hunks_from_raw,
+    validate_cpp_balanced_delimiters,
+)
+from infinievo.humanize.contract import create_plan_contract
+from infinievo.humanize.ledger import verify_hash_chain
+from infinievo.humanize.rlcr_loop import EvaluationOutcome, RLCRConfig, RLCREngine
+from infinievo.rsibench.action_space import classify_rsibench_layer, run_incremental_build
+from infinievo.rsibench.cleanroom import compute_composite_gains
+from infinievo.rsibench.pareto_archive import ParetoArchive
+
+
+SAMPLE_CPP = """#include <cstdint>
+namespace infinilm {
+// Block comment /* not opened here
+/* Multi-line
+   comment with { unbalanced ( [ */
+int compute_blocks(int n) {
+    int limit = 1'000'000;
+    const char* s = "unbalanced { inside string";
+    const char* raw = R"tag(raw { [ ( literal)tag";
+    char c = '{';
+    if (n > limit) {
+        return limit;
+    }
+    return n * 2;
+}
+} // namespace infinilm
+"""
+
+
+class TestV53LineRangeAndUnifiedDiff(unittest.TestCase):
+    def _make_repo(self, td: str) -> pathlib.Path:
+        repo = pathlib.Path(td) / "repo"
+        (repo / "csrc" / "cache").mkdir(parents=True)
+        (repo / "python" / "infinilm").mkdir(parents=True)
+        (repo / "csrc" / "cache" / "kv_cache.cpp").write_text(SAMPLE_CPP, encoding="utf-8", newline="\n")
+        (repo / "python" / "infinilm" / "cfg.py").write_text(
+            "class Cfg:\n    num_blocks: int = 512\n    block_size: int = 256\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        return repo
+
+    def test_119_line_range_edit_with_anchor_and_cpp_validation(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._make_repo(td)
+            hunks = parse_edit_hunks_from_raw(
+                [
+                    {
+                        "mode": "line_range",
+                        "path": "csrc/cache/kv_cache.cpp",
+                        "start_line": 14,
+                        "end_line": 14,
+                        "expected_anchor": "return n * 2;",
+                        "new_text": "    return n * 4;",
+                    }
+                ]
+            )
+            applied = apply_edit_hunks(repo, hunks, allowed_prefixes=("csrc/cache/", "python/"))
+            self.assertEqual(len(applied), 1)
+            self.assertEqual(applied[0].mode, "line_range")
+            self.assertIn("return n * 4;", (repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8"))
+
+    def test_120_line_range_anchor_mismatch_and_bounds_atomic_rollback(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._make_repo(td)
+            orig_py = (repo / "python/infinilm/cfg.py").read_text(encoding="utf-8")
+            orig_cpp = (repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8")
+            # Second hunk has bad anchor -> first hunk MUST NOT be written to disk!
+            hunks = [
+                EditHunk(path="python/infinilm/cfg.py", old_text="num_blocks: int = 512", new_text="num_blocks: int = 128"),
+                EditHunk(
+                    path="csrc/cache/kv_cache.cpp",
+                    mode="line_range",
+                    start_line=14,
+                    end_line=14,
+                    expected_anchor="NON_EXISTENT_ANCHOR",
+                    new_text="    return n * 4;",
+                ),
+            ]
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(repo, hunks, allowed_prefixes=("csrc/cache/", "python/"))
+            self.assertEqual((repo / "python/infinilm/cfg.py").read_text(encoding="utf-8"), orig_py)
+            self.assertEqual((repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8"), orig_cpp)
+            # Out of bounds rejected
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(
+                    repo,
+                    [EditHunk(path="csrc/cache/kv_cache.cpp", mode="line_range", start_line=1, end_line=999, new_text="x")],
+                )
+
+    def test_121_line_range_blocks_whole_file_overwrite_cap(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._make_repo(td)
+            huge_new = "\n".join(f"int v{i} = {i};" for i in range(200))
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(
+                    repo,
+                    [EditHunk(path="csrc/cache/kv_cache.cpp", mode="line_range", start_line=6, end_line=14, new_text=huge_new)],
+                    max_hunk_lines=50,
+                )
+
+    def test_122_unified_diff_multi_hunk_and_pure_insertion(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._make_repo(td)
+            patch = (
+                "--- a/csrc/cache/kv_cache.cpp\n"
+                "+++ b/csrc/cache/kv_cache.cpp\n"
+                "@@ -6,3 +6,3 @@\n"
+                " int compute_blocks(int n) {\n"
+                "-    int limit = 1'000'000;\n"
+                "+    int limit = 500'000;\n"
+                "     const char* s = \"unbalanced { inside string\";\n"
+                "@@ -13,3 +13,4 @@\n"
+                "     }\n"
+                "+    int extra = n;\n"
+                "     return n * 2;\n"
+                " }\n"
+            )
+            hunks = parse_edit_hunks_from_raw([{"path": "csrc/cache/kv_cache.cpp", "patch": patch}])
+            self.assertEqual(hunks[0].mode, "unified_diff")
+            applied = apply_edit_hunks(repo, hunks, allowed_prefixes=("csrc/cache/",))
+            self.assertEqual(applied[0].mode, "unified_diff")
+            updated = (repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8")
+            self.assertIn("500'000", updated)
+            self.assertIn("int extra = n;", updated)
+            # Pure insertion @@ -2,0 +3,1 @@
+            ins_patch = "@@ -2,0 +3,1 @@\n+// pure insert comment\n"
+            apply_edit_hunks(
+                repo,
+                [EditHunk(path="csrc/cache/kv_cache.cpp", mode="unified_diff", patch=ins_patch)],
+                allowed_prefixes=("csrc/cache/",),
+            )
+            self.assertEqual(
+                (repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8").splitlines()[2],
+                "// pure insert comment",
+            )
+
+    def test_123_unified_diff_context_mismatch_and_header_mismatch_blocked(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._make_repo(td)
+            orig = (repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8")
+            bad_ctx = "@@ -6,2 +6,2 @@\n int wrong_sig() {\n-    int limit = 1'000'000;\n+    int limit = 1;\n"
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(repo, [EditHunk(path="csrc/cache/kv_cache.cpp", mode="unified_diff", patch=bad_ctx)])
+            bad_hdr = "--- a/tests/hack.py\n+++ b/tests/hack.py\n@@ -1,1 +1,1 @@\n-a\n+b\n"
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(repo, [EditHunk(path="csrc/cache/kv_cache.cpp", mode="unified_diff", patch=bad_hdr)])
+            self.assertEqual((repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8"), orig)
+
+    def test_124_cpp_delimiter_validator_passes_complex_syntax_and_blocks_truncation(self):
+        validate_cpp_balanced_delimiters(SAMPLE_CPP, "kv_cache.cpp")
+        # Unclosed brace (simulated truncated edit)
+        with self.assertRaises(EditPolicyError):
+            validate_cpp_balanced_delimiters("int f() {\n  if (x) {\n    return 1;\n}\n", "trunc.cu")
+        # Mismatched bracket
+        with self.assertRaises(EditPolicyError):
+            validate_cpp_balanced_delimiters("int f() { int a[4); return 0; }\n", "bad.cpp")
+        # Unterminated block comment
+        with self.assertRaises(EditPolicyError):
+            validate_cpp_balanced_delimiters("int f() { /* unclosed\n return 0; }\n", "bad.hpp")
+        # Unterminated string literal
+        with self.assertRaises(EditPolicyError):
+            validate_cpp_balanced_delimiters('int f() { const char* s = "oops\n; }\n', "bad.cc")
+
+    def test_125_apply_edit_hunks_rejects_unbalanced_cpp_atomically(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._make_repo(td)
+            orig = (repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8")
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(
+                    repo,
+                    [
+                        EditHunk(
+                            path="csrc/cache/kv_cache.cpp",
+                            mode="line_range",
+                            start_line=14,
+                            end_line=15,
+                            new_text="    return n * 4; // accidentally dropped closing brace",
+                        )
+                    ],
+                )
+            self.assertEqual((repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8"), orig)
+
+    def test_126_incremental_build_catches_unbalanced_cpp_before_xmake(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._make_repo(td)
+            (repo / "csrc/cache/kv_cache.cpp").write_text("int f() { return 1;\n", encoding="utf-8", newline="\n")
+            res = run_incremental_build(repo, ["csrc/cache/kv_cache.cpp"])
+            self.assertFalse(res.ok)
+            self.assertIn("unclosed delimiter", res.detail)
+            self.assertEqual(classify_rsibench_layer("csrc/cache/kv_cache.cpp"), "kernel")
+            self.assertEqual(classify_rsibench_layer("csrc/layers/linear.cpp"), "kernel")
+
+
+class TestV53TruncationRecoveryAndMultiLayerRLCR(unittest.TestCase):
+    def test_127_chat_json_truncation_recovery_bumps_max_tokens_and_succeeds(self):
+        calls: list[dict] = []
+
+        def transport(url, payload, timeout):
+            calls.append(dict(payload))
+            if len(calls) == 1:
+                return {
+                    "choices": [{"message": {"content": '{"preflight": {"contract_sha_ack": "abc'}, "finish_reason": "length"}],
+                    "usage": {"prompt_tokens": 200, "completion_tokens": 4096, "total_tokens": 4296},
+                }
+            return {
+                "choices": [{"message": {"content": '{"ok": true, "mode": "line_range"}'}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 240, "completion_tokens": 40, "total_tokens": 280},
+            }
+
+        b = LocalInfiniLMBackend(base_url="http://127.0.0.1:8120", model="local-27b", transport=transport)
+        obj, rec = b.chat_json([{"role": "user", "content": "emit json"}], role="builder", max_tokens=4096)
+        self.assertEqual(obj, {"ok": True, "mode": "line_range"})
+        self.assertTrue(rec.truncated_retry)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0]["max_tokens"], 4096)
+        self.assertEqual(calls[1]["max_tokens"], 6144)  # 1.5x bump!
+        self.assertGreater(calls[1]["temperature"], 0.0)
+        self.assertIn("line_range", calls[1]["messages"][-1]["content"])
+
+    def test_128_chat_json_double_truncation_raises_json_truncation_error(self):
+        def transport(url, payload, timeout):
+            return {
+                "choices": [{"message": {"content": '{"preflight": {"truncated": '}, "finish_reason": "length"}],
+                "usage": {"prompt_tokens": 200, "completion_tokens": payload["max_tokens"], "total_tokens": 200 + payload["max_tokens"]},
+            }
+
+        b = LocalInfiniLMBackend(base_url="http://127.0.0.1:8120", model="local-27b", transport=transport)
+        with self.assertRaises(JSONTruncationError) as ctx:
+            b.chat_json([{"role": "user", "content": "emit json"}], role="builder", max_tokens=4096)
+        self.assertEqual(ctx.exception.finish_reason, "length")
+        self.assertEqual(ctx.exception.max_tokens, 6144)
+
+    def test_129_rlcr_truncation_recovers_and_varies_temperature_across_rounds(self):
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="trunc_recovery_test",
+                objective="Recover cleanly from truncation and promote compact edit",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                oracle_prompts=6,
+                max_rounds=2,
+                max_tokens_budget=100000,
+            )
+            csha = contract.sha256()[:12]
+            b_ok = t_rlcr._builder_json(new_val=128, sha_token=csha)
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "Clean 24/24 pass.", "risk_flags": []})
+            calls: list[dict] = []
+
+            def transport(url, payload, timeout):
+                if url.endswith("/v1/models"):
+                    return {"data": [{"id": "local-27b"}]}
+                calls.append(dict(payload))
+                # Round 1: both initial + retry truncate -> triggers JSONTruncationError & temperature bump for R2
+                if len(calls) in (1, 2):
+                    return {
+                        "choices": [{"message": {"content": '{"preflight": {"truncated": '}, "finish_reason": "length"}],
+                        "usage": {"prompt_tokens": 100, "completion_tokens": payload["max_tokens"], "total_tokens": 100 + payload["max_tokens"]},
+                    }
+                # Round 2: Builder succeeds, then Reviewer returns COMPLETE
+                txt = b_ok if len(calls) == 3 else rev_ok
+                return {
+                    "choices": [{"message": {"content": txt}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 120, "completion_tokens": 80, "total_tokens": 200},
+                }
+
+            backend = LocalInfiniLMBackend(base_url="http://127.0.0.1:8120", transport=transport)
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {"device": "cuda", "bottleneck": "vram", "peak_vram_mib": 34982.0, "load_s": 2.45},
+                evaluator_fn=lambda r, rd, idx: t_rlcr._passing_outcome(),
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(summary.final_state, "PROMOTED")
+            self.assertEqual(len(summary.accepted_commits), 1)
+            # Round 2 Builder temperature bumped above Round 1 (0.15 -> 0.25) and received truncation critique
+            self.assertAlmostEqual(calls[0]["temperature"], 0.15, places=2)
+            self.assertGreater(calls[2]["temperature"], calls[0]["temperature"])
+            self.assertIn("truncated", json.dumps(calls[2]["messages"]).lower())
+            events_txt = (ws / "events.jsonl").read_text(encoding="utf-8")
+            self.assertIn('"kind":"builder_truncation_recovery"', events_txt)
+
+    def test_130_rlcr_multilayer_engine_plus_kernel_cpp_promotion_e2e(self):
+        """End-to-end 2-round promotion across BOTH Layer-1 `engine` (Python) and Layer-2 `kernel` (C++ line_range)."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            _init_temp_git_repo(repo)
+            # Add a real Layer-2 C++ kernel file into target repo and commit clean baseline
+            (repo / "csrc" / "cache").mkdir(parents=True, exist_ok=True)
+            (repo / "csrc" / "cache" / "kv_cache.cpp").write_text(SAMPLE_CPP, encoding="utf-8", newline="\n")
+            subprocess.run(["git", "add", "-A"], cwd=str(repo), check=True)
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@local", "commit", "-q", "-m", "add kernel"],
+                cwd=str(repo),
+                check=True,
+            )
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="multilayer_e2e",
+                objective="Promote both Python engine and C++ kernel optimizations cleanly",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                allowed_layers=("engine", "kernel", "build_runtime"),
+                oracle_prompts=6,
+                max_rounds=2,
+                max_tokens_budget=200000,
+            )
+            csha = contract.sha256()[:12]
+            m0 = {
+                "load_s": 2.40, "ttft_short_ms": 13.0, "ttft_long_ms": 13.0,
+                "tpot_short_ms": 13.0, "tpot_long_ms": 13.0, "prefill_long_tok_s": 300.0,
+                "decode_short_tok_s": 77.0, "decode_long_tok_s": 77.0, "seq4_tok_s": 300.0,
+                "peak_vram_mib": 34660.0, "peak_rss_mib": 4450.0, "steady_rss_mib": 1150.0,
+                "device": "cuda", "bottleneck": "vram",
+            }
+            m1 = dict(m0, peak_vram_mib=20836.0, decode_short_tok_s=78.5, decode_long_tok_s=78.5, seq4_tok_s=310.0)
+            m2 = dict(m1, decode_short_tok_s=86.0, decode_long_tok_s=86.0, seq4_tok_s=342.0, tpot_short_ms=11.6, tpot_long_ms=11.6)
+
+            b1 = t_rlcr._builder_json(new_val=128, sha_token=csha)
+            b2_read = json.dumps({"action": "read_files", "files": ["csrc/cache/kv_cache.cpp"], "start_line": 1, "numbered": True})
+            b2_edit = json.dumps(
+                {
+                    "preflight": {
+                        "contract_sha_ack": csha,
+                        "target_device_ack": "cuda",
+                        "allowed_layers_ack": ["engine", "kernel", "build_runtime"],
+                        "inspected_files": ["csrc/cache/kv_cache.cpp"],
+                        "baseline_hotspot_ack": "Measured vram 20836 MiB on cuda; optimizing C++ cache block compute.",
+                        "hypothesis": "Vectorize compute_blocks stride multiplier via targeted C++ line_range kernel edit.",
+                        "selected_layer": "kernel",
+                        "wiki_cards_consulted": ["arch_paged_kv_cache"],
+                    },
+                    "edits": [
+                        {
+                            "mode": "line_range",
+                            "path": "csrc/cache/kv_cache.cpp",
+                            "start_line": 14,
+                            "end_line": 14,
+                            "expected_anchor": "return n * 2;",
+                            "new_text": "    return n * 4;",
+                        }
+                    ],
+                }
+            )
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "24/24 gates PASS.", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([b1, rev_ok, b2_read, b2_edit, rev_ok], captured),
+            )
+            calls = {"n": 0}
+
+            def eval_fn(r, rd, idx):
+                calls["n"] += 1
+                parent = m0 if calls["n"] == 1 else m1
+                cand = m1 if calls["n"] == 1 else m2
+                inc = compute_composite_gains(parent, cand, device="cuda")
+                return EvaluationOutcome(
+                    build_ok=True, oracle_prompts_passed=6, oracle_prompts_total=6, oracle_bit_exact=True,
+                    dynamic_seq_len_passed=True, batch1_and_batch4_parity=True, zero_nan_crash_oom=True,
+                    baseline_quality_non_regression=True, gpu_preflight_idle=True, paired_ab_completed=True,
+                    paired_ab_pairs=2, vram_peak_tracked=True, baseline_metrics=parent, candidate_metrics=cand,
+                    gains=inc, patch_apply_check_ok=True, edge_oci_ready=True,
+                )
+
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: dict(m0),
+                evaluator_fn=eval_fn,
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(summary.final_state, "PROMOTED")
+            self.assertEqual(len(summary.accepted_commits), 2)
+            # Round 2 received kernel_max_tokens=6144 and line_numbered_files on read_files!
+            self.assertEqual(captured[2]["payload"]["max_tokens"], 6144)
+            self.assertIn("line_numbered_files", json.dumps(captured[3]["payload"]))
+            # ParetoArchive recorded BOTH engine AND kernel layers with monotonic HV growth
+            pa = ParetoArchive.load(ws / "pareto_archive.json")
+            self.assertEqual(pa.layer_visits["engine"], 1)
+            self.assertEqual(pa.layer_visits["kernel"], 1)
+            self.assertGreater(pa.layer_rewards["engine"], 0.0)
+            self.assertGreater(pa.layer_rewards["kernel"], 0.0)
+            self.assertEqual([e.entry_id for e in pa.pareto_frontier()], ["round_02"])
+            # Cumulative patch contains BOTH Python engine edit AND C++ kernel edit
+            cum = (ws / "cumulative.patch").read_text(encoding="utf-8")
+            self.assertIn("pool_blocks: int = 128", cum)
+            self.assertIn("return n * 4;", cum)
+            ok, n_ev, _ = verify_hash_chain(ws)
+            self.assertTrue(ok)
+            self.assertGreaterEqual(n_ev, 15)
+
+    def test_131_parse_edit_hunks_rejects_bad_types_and_modes(self):
+        with self.assertRaises(EditPolicyError):
+            parse_edit_hunks_from_raw(["not_a_dict"])
+        with self.assertRaises(EditPolicyError):
+            parse_edit_hunks_from_raw([{"path": "a.py", "mode": "magic_mode"}])
+        with self.assertRaises(EditPolicyError):
+            parse_edit_hunks_from_raw([{"path": "a.py", "mode": "line_range", "start_line": True, "end_line": 2}])
+        with self.assertRaises(EditPolicyError):
+            parse_edit_hunks_from_raw([{"path": "a.py", "mode": "line_range", "start_line": 5, "end_line": 2}])
+        with self.assertRaises(EditPolicyError):
+            parse_edit_hunks_from_raw([{"path": "a.py", "mode": "unified_diff", "patch": "   "}])
+
+    def test_132_line_range_path_traversal_and_forbidden_prefix_blocked(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td) / "repo"
+            (repo / "tests").mkdir(parents=True)
+            (repo / "tests" / "t.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(
+                    repo,
+                    [EditHunk(path="tests/t.py", mode="line_range", start_line=1, end_line=1, new_text="x = 2")],
+                )
+            with self.assertRaises(EditPolicyError):
+                apply_edit_hunks(
+                    repo,
+                    [EditHunk(path="../escape.py", mode="line_range", start_line=1, end_line=1, new_text="x = 2")],
+                )
+
+    def test_133_cli_parser_supports_v53_token_and_hunk_flags(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "run",
+                "--target-repo", "/tmp/t",
+                "--deps-prefix", "/tmp/d",
+                "--model-path", "/tmp/m",
+                "--edge-profile", "/tmp/e.env",
+                "--output-dir", "/tmp/o",
+                "--builder-max-tokens", "5120",
+                "--kernel-max-tokens", "7168",
+                "--max-hunk-lines", "120",
+            ]
+        )
+        self.assertEqual(args.builder_max_tokens, 5120)
+        self.assertEqual(args.kernel_max_tokens, 7168)
+        self.assertEqual(args.max_hunk_lines, 120)
+
+    def test_134_multilayer_script_passes_v53_kernel_budget_flags(self):
+        txt = (ROOT / "scripts" / "run_v51_multilayer_pro6000.sh").read_text(encoding="utf-8")
+        for tok in ("--builder-max-tokens", "--kernel-max-tokens", "--max-hunk-lines", "KERNEL_MAX_TOKENS", "--patch"):
+            self.assertIn(tok, txt)
+
+    def test_135_mechanical_layer_attribution_blocks_false_kernel_claim_on_python_edit(self):
+        """Python-only edit claiming selected_layer='kernel' MUST be recorded as layer='engine'."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="layer_ground_truth",
+                objective="Verify mechanical layer attribution",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                allowed_layers=("engine", "kernel", "build_runtime"),
+                oracle_prompts=6,
+                max_rounds=1,
+                max_tokens_budget=50000,
+            )
+            csha = contract.sha256()[:12]
+            b_false_kernel = t_rlcr._builder_json(new_val=128, sha_token=csha).replace(
+                '"selected_layer": "engine"', '"selected_layer": "kernel"'
+            )
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "Verified.", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([b_false_kernel, rev_ok], captured),
+            )
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {"device": "cuda", "bottleneck": "vram", "peak_vram_mib": 34982.0, "load_s": 2.45},
+                evaluator_fn=lambda r, rd, idx: t_rlcr._passing_outcome(),
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            pa = ParetoArchive.load(ws / "pareto_archive.json")
+            self.assertEqual(pa.layer_visits["engine"], 1)
+            self.assertEqual(pa.layer_visits["kernel"], 0)
+            r1 = [e for e in pa.entries if e.entry_id == "round_01"][0]
+            self.assertEqual(r1.layer, "engine")
+            self.assertEqual(summary.series_metrics[-1]["layer"], "engine")
+            self.assertEqual(summary.series_metrics[-1]["layers_touched"], ["engine"])
+
+    def test_136_large_cpp_file_line_numbers_stay_exact_across_middle_truncation(self):
+        """Large (>16KB) C++ file preserves true 1-indexed line numbers on head AND tail lines."""
+        from tests.test_v5_humanize_kda_rsibench import _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            (repo / "csrc" / "layers").mkdir(parents=True)
+            big_lines = [f"int line_{i:04d}_padding_for_byte_budget_test_abcdefghijklmno = {i};" for i in range(1, 351)]
+            (repo / "csrc" / "layers" / "big.cpp").write_text("\n".join(big_lines) + "\n", encoding="utf-8", newline="\n")
+            contract = create_plan_contract(
+                run_id="big_line_num",
+                objective="Test exact line numbers",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+            )
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=root / "ws", contract=contract),
+                LocalInfiniLMBackend(base_url="http://127.0.0.1:8120"),
+                baseline_profiler_fn=lambda: {},
+                evaluator_fn=lambda r, rd, idx: EvaluationOutcome(build_ok=True),
+            )
+            fetched, fmeta, numbered = eng._read_requested_files_detailed(["csrc/layers/big.cpp"], start_line=1)
+            self.assertIn(" 350 | int line_0350_", numbered["csrc/layers/big.cpp"])
+            self.assertEqual(fmeta["csrc/layers/big.cpp"]["tail_end_line"], 350)
+            # s > 1 char-limited window reports exact end_line matching last returned line
+            fetched2, fmeta2, numbered2 = eng._read_requested_files_detailed(["csrc/layers/big.cpp"], start_line=50)
+            last_ln = int(numbered2["csrc/layers/big.cpp"].splitlines()[-1].split("|", 1)[0].strip())
+            self.assertEqual(fmeta2["csrc/layers/big.cpp"]["end_line"], last_ln)
+            self.assertLess(last_ln, 350)
+
+    def test_137_unified_diff_handles_inter_hunk_and_trailing_blank_lines(self):
+        """Blank separator lines between/after unified_diff hunks do not corrupt hunk context."""
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td) / "repo"
+            (repo / "csrc" / "cache").mkdir(parents=True)
+            (repo / "csrc" / "cache" / "t.cpp").write_text("a\nb\nc\nd\ne\nf\n", encoding="utf-8", newline="\n")
+            patch = "@@ -1,2 +1,2 @@\n-a\n+A\n b\n\n@@ -5,2 +5,2 @@\n-e\n+E\n f\n\n"
+            apply_edit_hunks(repo, [EditHunk(path="csrc/cache/t.cpp", mode="unified_diff", patch=patch)])
+            self.assertEqual((repo / "csrc/cache/t.cpp").read_text(encoding="utf-8"), "A\nb\nc\nd\nE\nf\n")
+
+    def test_138_cpp_lexer_handles_u8_char_prefixed_raw_strings_and_multi_hunk_same_file(self):
+        """C++ lexer handles u8'{', LR\"(\\n{)\", u8R\"(\\n{)\", and complementary 2-hunk same-file edits."""
+        src = (
+            'int f() {\n'
+            "  char8_t a = u8'{';\n"
+            "  char8_t b = u8'\"';\n"
+            '  const wchar_t* w = LR"(\n{)";\n'
+            '  const char8_t* u = u8R"(\n[)";\n'
+            "  int big = 1'000'000 + 0xFF'AA;\n"
+            '  return big;\n'
+            '}\n'
+        )
+        validate_cpp_balanced_delimiters(src, "utf8_raw.cpp")
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td) / "repo"
+            (repo / "csrc" / "cache").mkdir(parents=True)
+            (repo / "csrc" / "cache" / "comp.cpp").write_text(
+                "int f(int x) {\n  int y = x;\n  return y;\n}\n", encoding="utf-8", newline="\n"
+            )
+            # Hunk 1 opens '{', Hunk 2 closes '}' -> valid complementary multi-hunk edit!
+            apply_edit_hunks(
+                repo,
+                [
+                    EditHunk(path="csrc/cache/comp.cpp", mode="line_range", start_line=2, end_line=2, new_text="  if (x > 0) {\n    int y = x;"),
+                    EditHunk(path="csrc/cache/comp.cpp", mode="line_range", start_line=4, end_line=4, new_text="    return y;\n  }\n  return 0;"),
+                ],
+            )
+            self.assertIn("if (x > 0) {", (repo / "csrc/cache/comp.cpp").read_text(encoding="utf-8"))
+
+    def test_139_reviewer_truncation_prompt_omits_builder_line_range_hint(self):
+        """Reviewer truncation repair prompt stays schema-clean (no Builder line_range instructions)."""
+        calls: list[dict] = []
+
+        def transport(url, payload, timeout):
+            calls.append(dict(payload))
+            if len(calls) == 1:
+                return {
+                    "choices": [{"message": {"content": '{"verdict": "COMPL'}, "finish_reason": "length"}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 2048, "total_tokens": 2148},
+                }
+            return {
+                "choices": [{"message": {"content": '{"verdict": "COMPLETE", "critique": "ok", "risk_flags": []}'}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 20, "total_tokens": 140},
+            }
+
+        b = LocalInfiniLMBackend(base_url="http://127.0.0.1:8120", model="local-27b", transport=transport)
+        obj, rec = b.chat_json([{"role": "user", "content": "review"}], role="reviewer", max_tokens=2048)
+        self.assertEqual(obj["verdict"], "COMPLETE")
+        self.assertTrue(rec.truncated_retry)
+        self.assertNotIn("line_range", calls[1]["messages"][-1]["content"])
+
+    def test_140_read_files_coerces_scalar_file_and_non_int_start_line(self):
+        """Malformed read_files scalar string / non-integer start_line never crashes round."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="malformed_read",
+                objective="Resilient read_files coercion",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                oracle_prompts=6,
+                max_rounds=1,
+            )
+            csha = contract.sha256()[:12]
+            bad_read = json.dumps({"action": "read_files", "files": "python/infinilm/llm/engine_cfg.py", "start_line": "abc"})
+            b_ok = t_rlcr._builder_json(new_val=128, sha_token=csha)
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "ok", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([bad_read, b_ok, rev_ok], captured),
+            )
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {"device": "cuda", "bottleneck": "vram", "peak_vram_mib": 34982.0, "load_s": 2.45},
+                evaluator_fn=lambda r, rd, idx: t_rlcr._passing_outcome(),
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(summary.final_state, "PROMOTED")
+            self.assertIn("pool_blocks: int = 512", json.dumps(captured[1]["payload"]))
+
+    def test_141_post_promotion_baseline_profile_retains_device_and_decode_grounding(self):
+        """After round-1 promotion, baseline_profile preserves device/bottleneck and preflight accepts decode/tpot metrics."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            (repo / "csrc" / "models" / "qwen3").mkdir(parents=True)
+            (repo / "csrc" / "models" / "qwen3" / "qwen3_attention.cpp").write_text(
+                "int attn_step(int x) {\n  return x + 1;\n}\n", encoding="utf-8", newline="\n"
+            )
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "add qwen3 attn"],
+                cwd=repo,
+                check=True,
+            )
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="post_promo_grounding",
+                objective="Verify post-promotion preflight grounding and csrc/models kernel classification",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                allowed_layers=("engine", "kernel", "build_runtime"),
+                oracle_prompts=6,
+                max_rounds=2,
+            )
+            csha = contract.sha256()[:12]
+            b1 = t_rlcr._builder_json(new_val=256, sha_token=csha)
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "Verified.", "risk_flags": []})
+            # Round 2 grounds solely on decode_short_tok_s/tpot_short_ms and edits csrc/models/qwen3/qwen3_attention.cpp
+            b2 = json.dumps(
+                {
+                    "preflight": {
+                        "contract_sha_ack": csha,
+                        "target_device_ack": "cuda",
+                        "allowed_layers_ack": ["engine", "kernel", "build_runtime"],
+                        "inspected_files": ["csrc/models/qwen3/qwen3_attention.cpp"],
+                        "baseline_hotspot_ack": "decode_short_tok_s=78.63 tpot_short_ms=12.72 bottleneck on cuda",
+                        "hypothesis": "Optimize C++ attention kernel step to reduce decode latency",
+                        "selected_layer": "kernel",
+                        "wiki_cards_consulted": [],
+                    },
+                    "edits": [
+                        {
+                            "mode": "line_range",
+                            "path": "csrc/models/qwen3/qwen3_attention.cpp",
+                            "start_line": 2,
+                            "end_line": 2,
+                            "expected_anchor": "return x + 1;",
+                            "new_text": "  return x + 2;",
+                        }
+                    ],
+                }
+            )
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([b1, rev_ok, b2, rev_ok], captured),
+            )
+            eval_calls = {"n": 0}
+
+            def eval_fn(r, rd, idx):
+                eval_calls["n"] += 1
+                out = t_rlcr._passing_outcome()
+                out.candidate_metrics = {
+                    "load_s": 2.38,
+                    "tpot_short_ms": 12.72 if eval_calls["n"] == 1 else 12.10,
+                    "decode_short_tok_s": 78.63 if eval_calls["n"] == 1 else 82.64,
+                    "seq4_tok_s": 310.0 if eval_calls["n"] == 1 else 325.0,
+                    "peak_vram_mib": 25444.0,
+                }
+                return out
+
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {
+                    "device": "cuda",
+                    "bottleneck": "vram",
+                    "peak_vram_mib": 34660.0,
+                    "tpot_short_ms": 12.87,
+                    "decode_short_tok_s": 77.68,
+                    "load_s": 2.39,
+                },
+                evaluator_fn=eval_fn,
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(len(summary.accepted_commits), 2)
+            self.assertEqual(summary.series_metrics[1]["layer"], "engine")
+            self.assertEqual(summary.series_metrics[2]["layer"], "kernel")
+            # Round 2 Builder payload retained device & bottleneck in baseline_profile
+            r2_user = json.loads(captured[2]["payload"]["messages"][1]["content"])
+            self.assertEqual(r2_user["baseline_profile"]["device"], "cuda")
+            self.assertEqual(r2_user["baseline_profile"]["bottleneck"], "vram")
+
+    def test_142_csrc_models_classified_as_kernel_and_final_inspect_turn_notice(self):
+        """csrc/models/ maps to kernel layer and 4th inspection turn warns 0 turns left."""
+        self.assertEqual(classify_rsibench_layer("csrc/models/qwen3/qwen3_attention.cpp"), "kernel")
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="final_inspect_notice",
+                objective="Verify final inspection turn countdown",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                oracle_prompts=6,
+                max_rounds=1,
+            )
+            csha = contract.sha256()[:12]
+            grep_req = json.dumps({"action": "grep", "pattern": "pool_blocks"})
+            b_ok = t_rlcr._builder_json(new_val=128, sha_token=csha)
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "ok", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([grep_req, grep_req, grep_req, grep_req, b_ok, rev_ok], captured),
+            )
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {"device": "cuda", "bottleneck": "vram", "peak_vram_mib": 34982.0, "load_s": 2.45},
+                evaluator_fn=lambda r, rd, idx: t_rlcr._passing_outcome(),
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(summary.final_state, "PROMOTED")
+            # 5th builder call (index 4) saw remaining_inspection_turns=0 FINAL TURN notice
+            last_msg = json.loads(captured[4]["payload"]["messages"][-1]["content"])
+            self.assertEqual(last_msg["remaining_inspection_turns"], 0)
+            self.assertIn("FINAL TURN", last_msg["instruction"])
+
+    def test_143_incremental_build_injects_python_and_pybind_include_paths(self):
+        """run_incremental_build injects PYTHON_INCLUDE_DIR and CPLUS_INCLUDE_PATH into xmake env."""
+        from unittest import mock
+
+        captured_env: dict[str, str] = {}
+
+        def fake_run(cmd, cwd=None, env=None, capture_output=True, text=True, timeout=None):
+            if cmd[:2] == ["xmake", "build"]:
+                captured_env.update(env or {})
+            return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = pathlib.Path(td) / "repo"
+            (repo / "csrc" / "layers").mkdir(parents=True)
+            (repo / "csrc" / "layers" / "lin.cpp").write_text("int f() { return 1; }\n", encoding="utf-8")
+            with mock.patch("infinievo.rsibench.action_space.subprocess.run", side_effect=fake_run):
+                res = run_incremental_build(repo, ["csrc/layers/lin.cpp"], deps_prefix=repo / "deps")
+            self.assertTrue(res.ok)
+            self.assertIn("PYTHON_INCLUDE_DIR", captured_env)
+            self.assertIn("CPLUS_INCLUDE_PATH", captured_env)
+            self.assertIn(captured_env["PYTHON_INCLUDE_DIR"], captured_env["CPLUS_INCLUDE_PATH"])
+            self.assertIn("CPATH", captured_env)
+
+    def test_144_routine_build_failure_downgrades_reviewer_block_to_reject_and_continues(self):
+        """A routine C++ compile error (build_ok=False) downgrades BLOCK->REJECT so Round 2 still promotes."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            base_sha = _init_temp_git_repo(repo)
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="block_downgrade",
+                objective="Verify build failure does not abort campaign",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                oracle_prompts=6,
+                max_rounds=2,
+            )
+            csha = contract.sha256()[:12]
+            b1 = t_rlcr._builder_json(new_val=256, sha_token=csha)
+            rev_block = json.dumps({"verdict": "BLOCK", "critique": "Build failed.", "risk_flags": ["G-BUILD-01"]})
+            b2 = t_rlcr._builder_json(new_val=128, sha_token=csha)
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "Verified.", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([b1, rev_block, b2, rev_ok], captured),
+            )
+            calls = {"n": 0}
+
+            def eval_fn(r, rd, idx):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return EvaluationOutcome(build_ok=False, build_detail="xmake compile error")
+                return t_rlcr._passing_outcome()
+
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {"device": "cuda", "bottleneck": "vram", "peak_vram_mib": 34982.0, "load_s": 2.45},
+                evaluator_fn=eval_fn,
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(summary.rounds_executed, 2)
+            self.assertEqual(summary.final_state, "PROMOTED")
+            self.assertEqual(len(summary.accepted_commits), 1)
+
+    def test_145_comment_only_cpp_line_range_edit_triggers_noop_redirect_in_turn(self):
+        """A comment-only C++ line_range edit is redirected in-turn before wasting a build/benchmark round."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            _init_temp_git_repo(repo)
+            (repo / "csrc" / "cache").mkdir(parents=True)
+            (repo / "csrc" / "cache" / "kv_cache.cpp").write_text(
+                "int alloc_blocks(int n) {\n  // allocate blocks\n  return n * 2;\n}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "add kv_cache"],
+                cwd=repo,
+                check=True,
+            )
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="comment_noop_guard",
+                objective="Block comment-only kernel edits in-turn",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                allowed_layers=("engine", "kernel"),
+                oracle_prompts=6,
+                max_rounds=1,
+            )
+            csha = contract.sha256()[:12]
+            comment_only = json.dumps(
+                {
+                    "preflight": {
+                        "contract_sha_ack": csha,
+                        "target_device_ack": "cuda",
+                        "allowed_layers_ack": ["engine", "kernel"],
+                        "inspected_files": ["csrc/cache/kv_cache.cpp"],
+                        "baseline_hotspot_ack": "vram peak_vram_mib=34660 on cuda",
+                        "hypothesis": "Add a clarifying comment about block allocation",
+                        "selected_layer": "kernel",
+                        "wiki_cards_consulted": [],
+                    },
+                    "edits": [
+                        {
+                            "mode": "line_range",
+                            "path": "csrc/cache/kv_cache.cpp",
+                            "start_line": 2,
+                            "end_line": 2,
+                            "expected_anchor": "// allocate blocks",
+                            "new_text": "  // updated comment only\n  // extra note",
+                        }
+                    ],
+                }
+            )
+            real_edit = json.dumps(
+                {
+                    "preflight": {
+                        "contract_sha_ack": csha,
+                        "target_device_ack": "cuda",
+                        "allowed_layers_ack": ["engine", "kernel"],
+                        "inspected_files": ["csrc/cache/kv_cache.cpp"],
+                        "baseline_hotspot_ack": "vram peak_vram_mib=34660 on cuda",
+                        "hypothesis": "Halve KV block multiplier in C++ allocator to cut VRAM",
+                        "selected_layer": "kernel",
+                        "wiki_cards_consulted": [],
+                    },
+                    "edits": [
+                        {
+                            "mode": "line_range",
+                            "path": "csrc/cache/kv_cache.cpp",
+                            "start_line": 3,
+                            "end_line": 3,
+                            "expected_anchor": "return n * 2;",
+                            "new_text": "  return n;",
+                        }
+                    ],
+                }
+            )
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "ok", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([comment_only, real_edit, rev_ok], captured),
+            )
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {"device": "cuda", "bottleneck": "vram", "peak_vram_mib": 34660.0, "load_s": 2.4},
+                evaluator_fn=lambda r, rd, idx: t_rlcr._passing_outcome(),
+                wiki_query_fn=lambda q: [],
+            )
+            summary = eng.run()
+            self.assertEqual(summary.final_state, "PROMOTED")
+            events = [json.loads(ln) for ln in (ws / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertTrue(any(e["kind"] == "builder_noop_edit_redirect" for e in events))
+            self.assertIn("return n;", (repo / "csrc/cache/kv_cache.cpp").read_text(encoding="utf-8"))
+
+    def test_146_zero_delta_diagnostic_and_untruncated_cache_repo_index(self):
+        """Zero-delta rollback injects grep diagnostic into Round 2 critique; repo index exceeds 240 files incl. csrc/cache/."""
+        from tests.test_v5_humanize_kda_rsibench import TestRLCRStateMachine, _init_temp_git_repo
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            repo = root / "target"
+            _init_temp_git_repo(repo)
+            (repo / "csrc" / "models" / "dummy").mkdir(parents=True)
+            for i in range(260):
+                (repo / "csrc" / "models" / "dummy" / f"m_{i:03d}.cpp").write_text("int x = 0;\n", encoding="utf-8")
+            (repo / "csrc" / "cache").mkdir(parents=True)
+            (repo / "csrc" / "cache" / "kv_cache.cpp").write_text("int k = 1;\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+            subprocess.run(
+                ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "add files"],
+                cwd=repo,
+                check=True,
+            )
+            base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+            ws = root / "ws"
+            t_rlcr = TestRLCRStateMachine()
+            contract = create_plan_contract(
+                run_id="zero_delta_diag",
+                objective="Verify zero-delta diagnostic and full repo index",
+                target_device="cuda",
+                target_model="Qwen3-8B",
+                baseline_commit=base_sha,
+                allowed_layers=("engine", "kernel", "build_runtime"),
+                oracle_prompts=6,
+                max_rounds=2,
+            )
+            csha = contract.sha256()[:12]
+            b1 = t_rlcr._builder_json(new_val=256, sha_token=csha)
+            rev_rej = json.dumps({"verdict": "REVISE", "critique": "G=1.001 M=1.000 insufficient.", "risk_flags": ["G-PERF-05"]})
+            b2 = t_rlcr._builder_json(new_val=128, sha_token=csha)
+            rev_ok = json.dumps({"verdict": "COMPLETE", "critique": "ok", "risk_flags": []})
+            captured: list[dict] = []
+            backend = LocalInfiniLMBackend(
+                base_url="http://127.0.0.1:8120",
+                transport=t_rlcr._mock_transport([b1, rev_rej, b2, rev_ok], captured),
+            )
+            calls = {"n": 0}
+
+            def eval_fn(r, rd, idx):
+                calls["n"] += 1
+                out = t_rlcr._passing_outcome()
+                if calls["n"] == 1:
+                    out.gains = {"L": 1.001, "T": 1.001, "M": 1.000, "G": 1.001}
+                return out
+
+            eng = RLCREngine(
+                RLCRConfig(target_repo=repo, workspace_dir=ws, contract=contract),
+                backend,
+                baseline_profiler_fn=lambda: {"device": "cuda", "bottleneck": "vram", "peak_vram_mib": 34660.0, "load_s": 2.4},
+                evaluator_fn=eval_fn,
+                wiki_query_fn=lambda q: [],
+            )
+            idx = eng._build_repo_index()
+            self.assertGreater(len(idx), 240)
+            self.assertIn("csrc/cache/kv_cache.cpp", idx)
+            summary = eng.run()
+            self.assertEqual(summary.final_state, "PROMOTED")
+            r2_payload = json.loads(captured[2]["payload"]["messages"][1]["content"])
+            self.assertIn("Zero-delta diagnostic", r2_payload["prior_reviewer_critique"])
+
+    def test_147_live_v53_pro6000_multilayer_evidence_and_chain_verified(self):
+        """Committed records/v53_live_pro6000 passes SHA-256 chain, frozen contract, 3-layer archive, and 24/24 gates."""
+        import hashlib
+        from infinievo.humanize.contract import load_contract, verify_contract_integrity
+
+        live = ROOT / "records" / "v53_live_pro6000"
+        ok, count, head = verify_hash_chain(live / "events.jsonl")
+        self.assertTrue(ok)
+        self.assertEqual(count, 76)
+        self.assertEqual(head, "89936960f8bc2dd0d47b078bb88e7ffa215fce42632c2654b5ad3245d231fa74")
+
+        plan = load_contract(live / "docs" / "plan.json")
+        c_ok, _ = verify_contract_integrity(live, plan.sha256())
+        self.assertTrue(c_ok)
+
+        rs = json.loads((live / "run_summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(rs["final_state"], "PROMOTED")
+        self.assertEqual(rs["rounds_executed"], 8)
+        self.assertEqual(rs["ledger_events"], 76)
+        v1 = rs["series_metrics"][-1]
+        self.assertAlmostEqual(v1["gains"]["G"], 1.1047, places=4)
+        self.assertAlmostEqual(v1["gains"]["M"], 1.3243, places=4)
+        self.assertAlmostEqual(v1["metrics"]["peak_vram_mib"], 18532.0, places=1)
+
+        pa = json.loads((live / "pareto_archive.json").read_text(encoding="utf-8"))
+        self.assertEqual(pa["layer_visits"], {"engine": 3, "kernel": 1, "build_runtime": 1})
+        self.assertAlmostEqual(pa["hypervolume_proxy"], 0.046885, places=6)
+
+        g7 = json.loads((live / "gates" / "round_07_gates_24.json").read_text(encoding="utf-8"))
+        self.assertEqual(g7["passed"], 24)
+        self.assertEqual(g7["total"], 24)
+        self.assertIn("csrc/cache/kv_cache.hpp", (live / "diffs" / "round_05.diff").read_text(encoding="utf-8"))
+        self.assertIn("xmake.lua", (live / "diffs" / "round_08.diff").read_text(encoding="utf-8"))
+        self.assertNotIn("libtorch", (live / "host_ldd.txt").read_text(encoding="utf-8").lower())
+
+        oci = json.loads((live / "oci_layer_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(oci["annotations"]["io.infinievo.version"], "5.3.0")
+        canon_patch_sha = hashlib.sha256((ROOT / "records" / "v5_live_pro6000" / "cumulative.patch").read_bytes()).hexdigest()
+        self.assertEqual(oci["annotations"]["io.infinievo.patch_sha256"], canon_patch_sha)
+
+
+if __name__ == "__main__":
+    unittest.main()

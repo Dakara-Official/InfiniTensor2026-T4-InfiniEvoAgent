@@ -122,12 +122,50 @@ def exact_sign_test_pvalues(wins: int, losses: int) -> dict[str, Any]:
     }
 
 
+def wait_for_gpu_quiet(
+    device: str,
+    gpu_id: int = 0,
+    *,
+    max_wait_s: float = 90.0,
+    max_util_pct: int = 5,
+    poll_s: float = 1.5,
+) -> tuple[bool, int]:
+    """Wait until target CUDA GPU compute utilization drops to <= `max_util_pct` (2 consecutive reads)."""
+    if device != "cuda":
+        return True, 0
+    import time
+
+    deadline = time.monotonic() + max(0.0, float(max_wait_s))
+    quiet_streak = 0
+    last_util = 0
+    while True:
+        try:
+            out = subprocess.check_output(
+                ["nvidia-smi", "-i", str(gpu_id), "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+            ).strip()
+            last_util = int(float(out.splitlines()[0].strip())) if out else 0
+        except Exception:
+            return True, 0
+        if last_util <= max_util_pct:
+            quiet_streak += 1
+            if quiet_streak >= 2:
+                return True, last_util
+        else:
+            quiet_streak = 0
+        if time.monotonic() >= deadline:
+            return False, last_util
+        time.sleep(poll_s)
+
+
 def check_gpu_preflight_idle(
     device: str,
     gpu_id: int = 0,
     allowed_pids: set[int] | None = None,
 ) -> tuple[bool, str]:
-    """Verify target accelerator has no competing compute processes (optionally allowing local host PID)."""
+    """Verify target accelerator has no competing compute processes (optionally allowing idle resident PIDs)."""
     allow = set(allowed_pids or set())
     if device == "cpu":
         return True, "CPU device: no GPU preflight required"
@@ -142,7 +180,11 @@ def check_gpu_preflight_idle(
             pids = [int(x.strip()) for x in out.splitlines() if x.strip().isdigit()]
             foreign = [p for p in pids if p not in allow]
             if not foreign:
-                note = f" (local host PID {sorted(allow)} idle)" if (pids and allow) else ""
+                if pids and allow:
+                    quiet_ok, util_pct = wait_for_gpu_quiet(device, gpu_id, max_wait_s=30.0, max_util_pct=10)
+                    if not quiet_ok:
+                        return False, f"CUDA GPU {gpu_id} busy (utilization={util_pct}%) under resident PIDs {sorted(allow)}"
+                note = f" (resident PIDs {sorted(allow)} idle)" if (pids and allow) else ""
                 return True, f"CUDA GPU {gpu_id} preflight idle{note}"
             return False, f"Competing PIDs on CUDA GPU {gpu_id}: {foreign}"
         except Exception as exc:

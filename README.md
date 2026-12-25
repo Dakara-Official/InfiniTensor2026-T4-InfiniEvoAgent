@@ -1,4 +1,4 @@
-# InfiniEvoAgent v5.2 — Autonomous Edge Inference Engine Evolution (`Humanize × KDA × RSIBench-Infra`)
+# InfiniEvoAgent v5.3 — Autonomous Edge Inference Engine Evolution (`Humanize × KDA × RSIBench-Infra`)
 
 > **2026 Autumn InfiniTensor Competition · Track 4 (Agent Track) · Problem #2: Edge Inference Engine Self-Evolving Agent**
 >
@@ -78,7 +78,7 @@ python3 -B scripts/verify_repo.py
 Or run individual checks directly:
 
 ```bash
-# 1. Run all 118 unit & integration tests (all 24 gates, RLCR loop, 3D Pareto UCB1 archive, L3 Wiki distillation, 24GB/16GB/12GB conformance, offline HTML dashboard, socket guard, path traversal, live v5.0 & v5.2 PRO 6000 ledgers)
+# 1. Run all 140 unit & integration tests (all 24 gates, RLCR loop, multi-mode line_range/unified_diff C++ kernel editor, truncation recovery, 3D Pareto UCB1 archive, L3 Wiki distillation, 24GB/16GB/12GB conformance, offline HTML dashboard, socket guard, path traversal, live v5.0 & v5.2 PRO 6000 ledgers)
 PYTHONPATH=. python3 -B -W error::ResourceWarning -m unittest discover -s tests -v
 
 # 2. Validate KDA skills (InfiniWiki schema & 0 dead links) and distill L3 empirical card
@@ -101,13 +101,13 @@ PYTHONPATH=. python3 -B -m infinievo verify-chain --run-dir records
 
 | Directory / File | Contents |
 | :--- | :--- |
-| [`infinievo/`](infinievo/) | v5.2 pure-Python core (`humanize/`: contract, preflight, 24 gates, RLCR loop, SHA-256 ledger; `rsibench/`: 3-layer action space, 3D Pareto UCB1 archive, clean-room evaluator; loopback `backend.py`, `edit.py`, `cli.py`, `_guard/sitecustomize.py`, `evo_cpp_prof.cpp`) |
+| [`infinievo/`](infinievo/) | v5.3 pure-Python core (`humanize/`: contract, preflight, 24 gates, multi-layer RLCR loop w/ truncation recovery, SHA-256 ledger; `rsibench/`: 3-layer action space, 3D Pareto UCB1 archive, clean-room evaluator; loopback `backend.py`, multi-mode `line_range`/`unified_diff` + C++ delimiter-guarded `edit.py`, `cli.py`, `_guard/sitecustomize.py`, `evo_cpp_prof.cpp`) |
 | [`skills/`](skills/) | KDA modular skills: [`infini_wiki/`](skills/infini_wiki/SKILL.md) (8 `L1`/`L2` cards + `L3` empirical distillation, 0 dead links), [`profiler_report/`](skills/profiler_report/SKILL.md) (4 chip adapters + `Profiler ↔ Wiki` + `compare-series`), [`edge_autotuner/`](skills/edge_autotuner/SKILL.md) (`24GB/16GB/12GB` conformance + profile synthesizer) |
 | [`docker/`](docker/) | RSIBench-Infra OCI edge packaging (`Dockerfile.edge`, `build_oci_layer.sh`) |
 | [`edge/`](edge/) | [`edge/README.md`](edge/README.md), hardware detector, cross-backend builder, deploy/verify harness, 5 profiles, `ops_nvidia_w4.json`, 4-platform verification summary |
 | [`scripts/`](scripts/) | `verify_repo.py`, `render_dashboard.py` (offline HTML dashboard), `run_v51_multilayer_pro6000.sh` (live 27B multi-layer campaign), `install.sh`, `install_skills.sh`, `run_rlcr_v5.sh`, `reproduce_cleanroom_ab_and_edge.sh` |
 | [`artifacts/`](artifacts/) | [`final_cumulative.patch`](artifacts/final_cumulative.patch), 3 step patches, commit/tree SHAs, clean-room apply logs, `deps_provenance/` (incl. host `qwen35_awq_modules_to_not_convert.patch`) |
 | [`records/`](records/) | Live `v5.2` PRO 6000 multi-layer + Pareto + L3 + dashboard run ([`v52_live_pro6000/`](records/v52_live_pro6000/compare_series.md)), Live `v5.0` PRO 6000 compounding RLCR run ([`v5_live_pro6000/`](records/v5_live_pro6000/compare_series.md)), 597-event `trajectory.jsonl` + `.sha256`, `all_22_chains_summary.json`, dual-vendor `ab_metax_c550.json` & `ab_nvidia_pro6000.json`, `w4_qwen35_readiness.json` |
-| [`tests/`](tests/) | [`test_v5_humanize_kda_rsibench.py`](tests/test_v5_humanize_kda_rsibench.py) + [`test_v51_pareto_l3_conformance_dashboard.py`](tests/test_v51_pareto_l3_conformance_dashboard.py) (`118` tests under `-W error::ResourceWarning`) |
+| [`tests/`](tests/) | [`test_v5_humanize_kda_rsibench.py`](tests/test_v5_humanize_kda_rsibench.py) + [`test_v51_pareto_l3_conformance_dashboard.py`](tests/test_v51_pareto_l3_conformance_dashboard.py) + [`test_v53_kernel_edits_and_truncation.py`](tests/test_v53_kernel_edits_and_truncation.py) (`140` tests under `-W error::ResourceWarning`) |
 | [`docs/REPORT.md`](docs/REPORT.md) | Full technical, architectural, live 27B RLCR, and cross-platform verification report |
 | Root Compliance | [`HONOR_CODE.md`](HONOR_CODE.md) (signed verbatim), [`REFERENCE.md`](REFERENCE.md) (complete 6-field attribution), [`PR_DESCRIPTION.md`](PR_DESCRIPTION.md), [`SHA256SUMS.txt`](SHA256SUMS.txt), [`LICENSE`](LICENSE) |

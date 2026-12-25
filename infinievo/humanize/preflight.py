@@ -93,10 +93,28 @@ def run_preflight_gate(
         val = baseline_profile.get(key)
         if isinstance(val, str) and val.strip():
             profile_tokens.add(val.strip().lower())
-    for key in ("peak_vram_mib", "load_s", "batch4_tok_s", "decode_tok_s"):
+    for key in (
+        "peak_vram_mib",
+        "load_s",
+        "batch4_tok_s",
+        "decode_tok_s",
+        "decode_short_tok_s",
+        "decode_long_tok_s",
+        "seq4_tok_s",
+        "tpot_short_ms",
+        "tpot_long_ms",
+        "ttft_short_ms",
+        "ttft_long_ms",
+        "prefill_long_tok_s",
+        "peak_rss_mib",
+    ):
         if key in baseline_profile and baseline_profile[key] is not None:
             profile_tokens.add(key.split("_")[0])
             profile_tokens.add(key)
+            if "vram" in key:
+                profile_tokens.add("vram")
+            if "rss" in key:
+                profile_tokens.add("rss")
     checks["baseline_profile_grounded"] = len(hotspot_ack) >= 12 and (
         not profile_tokens or any(tok in hotspot_ack for tok in profile_tokens)
     )

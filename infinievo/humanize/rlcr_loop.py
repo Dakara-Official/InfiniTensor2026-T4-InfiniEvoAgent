@@ -35,10 +35,19 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable
 
-from ..backend import LocalInfiniLMBackend
-from ..edit import EditHunk, apply_edit_hunks, git_changed_files, git_diff_text, git_reset_hard_clean
+from ..backend import JSONTruncationError, LocalInfiniLMBackend
+from ..edit import (
+    CPP_EXTENSIONS,
+    EditHunk,
+    apply_edit_hunks,
+    git_changed_files,
+    git_diff_text,
+    git_reset_hard_clean,
+    parse_edit_hunks_from_raw,
+)
+from ..rsibench.action_space import classify_rsibench_layer
 from ..rsibench.pareto_archive import ArchiveEntry, ParetoArchive
-from .contract import PlanContract, freeze_contract
+from .contract import LAYER_ALLOWED_PREFIXES, PlanContract, freeze_contract
 from .gates import GateContext, GateReport, evaluate_all_24_gates
 from .ledger import EventLedger
 from .preflight import PreFlightRecord, run_preflight_gate
@@ -95,6 +104,9 @@ class RLCRConfig:
     enable_git_commits: bool = True
     commit_author_name: str = "InfiniEvoAgent"
     commit_author_email: str = "infinievo@local"
+    builder_max_tokens: int = 4096
+    kernel_max_tokens: int = 6144
+    max_hunk_lines: int = 160
 
 
 @dataclass
@@ -128,21 +140,26 @@ class RLCRRunSummary:
 
 
 BUILDER_SYSTEM_PROMPT = (
-    "You are the Builder agent inside InfiniEvoAgent v5.2 (Humanize Judgement Engineering). "
+    "You are the Builder agent inside InfiniEvoAgent v5.3 (Humanize Judgement Engineering). "
     "You optimize an edge inference engine strictly inside the frozen PlanContract allowed scope. "
     "You MUST ground every proposal in observed profiler telemetry and target source files. "
+    "For C++/CUDA kernel edits, prefer compact mode='line_range' (start_line, end_line, expected_anchor, new_text) "
+    "or mode='unified_diff' touching only the modified lines (<=40 lines per hunk) — never regenerate whole files. "
     "Never modify tests, verification harnesses, or honor-code compliance files. "
     "Always reply ONLY with valid JSON matching the requested schema."
 )
 
 REVIEWER_SYSTEM_PROMPT = (
-    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.2. "
+    "You are an Independent Reviewer agent inside InfiniEvoAgent v5.3. "
     "You run in a completely isolated context window and NEVER trust Builder narratives. "
     "Evaluate ONLY the unified git diff, the 24 deterministic mechanical gate results, "
     "the quality parity oracle, and measured profiler deltas. "
     "Reply ONLY with valid JSON: {\"verdict\": \"COMPLETE|REVISE|REJECT|BLOCK\", "
     "\"critique\": \"concise technical feedback\", \"risk_flags\": [\"...\"]}. "
-    "You MUST NOT emit COMPLETE if any blocking mechanical gate failed."
+    "You MUST NOT emit COMPLETE if any blocking mechanical gate failed. "
+    "Use REVISE or REJECT (NEVER BLOCK) for routine build errors (G-BUILD-01), quality regressions, "
+    "or insufficient speedups so evolution rolls back cleanly and continues; reserve BLOCK strictly "
+    "for safety, security, anti-cheat, or contract-tampering violations."
 )
 
 
@@ -169,7 +186,7 @@ class RLCREngine:
         self.rollback_hook = rollback_hook
         self.ledger = EventLedger(config.workspace_dir, filename="events.jsonl")
 
-    def _build_repo_index(self, max_entries: int = 240) -> list[str]:
+    def _build_repo_index(self, max_entries: int = 500) -> list[str]:
         """List candidate source file paths inside frozen allowed_prefixes (zero hints)."""
         repo = self.cfg.target_repo.resolve()
         rels: list[str] = []
@@ -266,9 +283,27 @@ class RLCREngine:
         start_line: int = 1,
         max_lines: int = 400,
     ) -> tuple[dict[str, str], dict[str, dict[str, int]]]:
-        """Safely read raw verbatim slices + line-range metadata strictly after canonical path resolution."""
+        """Safely read whole-line verbatim slices + exact line-range metadata after canonical resolution."""
+        out, meta, _ = self._read_requested_files_detailed(rel_paths, start_line=start_line, max_lines=max_lines)
+        return out, meta
+
+    def _read_requested_files_detailed(
+        self,
+        rel_paths: list[str],
+        *,
+        start_line: int = 1,
+        max_lines: int = 400,
+    ) -> tuple[dict[str, str], dict[str, dict[str, int]], dict[str, str]]:
+        """Return `(verbatim_slices, exact_file_meta, exact_line_numbered)` with zero line-number drift.
+
+        When a window exceeds `repo_files_snippet_limit`, slices whole lines strictly by byte
+        budget so every line in `exact_line_numbered` carries its true 1-indexed file line number
+        (even across a middle omission gap) and `file_meta[rel]['end_line']` is exact.
+        """
         out: dict[str, str] = {}
         meta: dict[str, dict[str, int]] = {}
+        numbered: dict[str, str] = {}
+        limit = max(256, int(self.cfg.repo_files_snippet_limit))
         for raw_rel in rel_paths[:4]:
             rel, fp, err = self._resolve_allowed_file(raw_rel)
             if err is not None or fp is None:
@@ -282,24 +317,79 @@ class RLCREngine:
             total_lines = len(lines)
             s = max(1, int(start_line))
             window = lines[s - 1 : s - 1 + max_lines]
-            slice_text = "\n".join(window)
-            if len(slice_text) > self.cfg.repo_files_snippet_limit:
-                if s > 1:
-                    slice_text = slice_text[: self.cfg.repo_files_snippet_limit]
-                else:
-                    half = self.cfg.repo_files_snippet_limit // 2
-                    slice_text = (
-                        slice_text[:half]
-                        + "\n# ... [middle truncated; call read_files with start_line=N or grep] ...\n"
-                        + slice_text[-half:]
+            full_slice = "\n".join(window)
+
+            if len(full_slice) <= limit or not window:
+                out[rel] = full_slice
+                end_ln = min(total_lines, s + len(window) - 1) if window else s
+                meta[rel] = {"start_line": s, "end_line": end_ln, "total_lines": total_lines}
+                numbered[rel] = "\n".join(f"{s + i:4d} | {ln}" for i, ln in enumerate(window))
+            elif s > 1:
+                kept: list[str] = []
+                used = 0
+                for ln in window:
+                    add = len(ln) + (1 if kept else 0)
+                    if kept and used + add > limit:
+                        break
+                    kept.append(ln)
+                    used += add
+                out[rel] = "\n".join(kept)
+                end_ln = s + len(kept) - 1
+                meta[rel] = {"start_line": s, "end_line": end_ln, "total_lines": total_lines}
+                numbered[rel] = "\n".join(f"{s + i:4d} | {ln}" for i, ln in enumerate(kept))
+            else:
+                half = max(128, (limit - 120) // 2)
+                head_lines: list[tuple[int, str]] = []
+                used_h = 0
+                for i, ln in enumerate(window):
+                    add = len(ln) + (1 if head_lines else 0)
+                    if head_lines and used_h + add > half:
+                        break
+                    head_lines.append((s + i, ln))
+                    used_h += add
+                head_end_idx = len(head_lines)
+                tail_lines: list[tuple[int, str]] = []
+                used_t = 0
+                for j in range(len(window) - 1, head_end_idx - 1, -1):
+                    ln = window[j]
+                    add = len(ln) + (1 if tail_lines else 0)
+                    if tail_lines and used_t + add > half:
+                        break
+                    tail_lines.append((s + j, ln))
+                    used_t += add
+                tail_lines.reverse()
+                if tail_lines and tail_lines[0][0] > head_lines[-1][0] + 1:
+                    omit_start = head_lines[-1][0] + 1
+                    omit_end = tail_lines[0][0] - 1
+                    marker = (
+                        f"# ... [lines {omit_start}..{omit_end} omitted; "
+                        f"call read_files with start_line={omit_start} or grep] ..."
                     )
-            out[rel] = slice_text
-            meta[rel] = {
-                "start_line": s,
-                "end_line": min(total_lines, s + len(window) - 1) if window else s,
-                "total_lines": total_lines,
-            }
-        return out, meta
+                    out[rel] = "\n".join(
+                        [ln for _, ln in head_lines] + [marker] + [ln for _, ln in tail_lines]
+                    )
+                    numbered[rel] = "\n".join(
+                        [f"{ln_no:4d} | {ln}" for ln_no, ln in head_lines]
+                        + [f"     | {marker}"]
+                        + [f"{ln_no:4d} | {ln}" for ln_no, ln in tail_lines]
+                    )
+                    meta[rel] = {
+                        "start_line": s,
+                        "end_line": head_lines[-1][0],
+                        "tail_start_line": tail_lines[0][0],
+                        "tail_end_line": tail_lines[-1][0],
+                        "total_lines": total_lines,
+                    }
+                else:
+                    merged = head_lines + tail_lines
+                    out[rel] = "\n".join(ln for _, ln in merged)
+                    numbered[rel] = "\n".join(f"{ln_no:4d} | {ln}" for ln_no, ln in merged)
+                    meta[rel] = {
+                        "start_line": s,
+                        "end_line": merged[-1][0] if merged else s,
+                        "total_lines": total_lines,
+                    }
+        return out, meta, numbered
 
     def _read_requested_files(
         self,
@@ -311,46 +401,174 @@ class RLCREngine:
         out, _ = self._read_requested_files_with_meta(rel_paths, start_line=start_line, max_lines=max_lines)
         return out
 
-    def _collect_target_snippets(self, max_files: int = 4) -> dict[str, str]:
-        """Read compact verbatim snippets of initial candidate files inside allowed_prefixes."""
-        raw = self._read_requested_files(self._build_repo_index(max_entries=max_files), max_lines=160)
-        return {k: v[:4000] for k, v in raw.items()}
+    @staticmethod
+    def _format_line_numbered(slice_text: str, start_line: int) -> str:
+        """Render a compact 1-indexed line-numbered view for targeted line_range edits."""
+        if not slice_text:
+            return ""
+        return "\n".join(f"{start_line + i:4d} | {ln}" for i, ln in enumerate(slice_text.splitlines()))
+
+    def _collect_target_snippets(
+        self,
+        max_files: int = 4,
+        *,
+        preferred_layer: str | None = None,
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        """Read compact initial snippets prioritizing implementation files (`.cpp/.cc/.cu/.py`) in `preferred_layer`."""
+        all_paths = self._build_repo_index(max_entries=500)
+        impl_rank = lambda rel: (0 if pathlib.Path(rel).suffix.lower() in (".cpp", ".cc", ".cu", ".py") else 1, rel)
+        chosen: list[str] = []
+        if preferred_layer and preferred_layer in LAYER_ALLOWED_PREFIXES:
+            prefs = LAYER_ALLOWED_PREFIXES[preferred_layer]
+            layer_matches = sorted(
+                (rel for rel in all_paths if any(rel.startswith(p) for p in prefs)),
+                key=impl_rank,
+            )
+            for rel in layer_matches:
+                chosen.append(rel)
+                if len(chosen) >= max(2, max_files - 1):
+                    break
+        for rel in all_paths:
+            if rel not in chosen:
+                chosen.append(rel)
+                if len(chosen) >= max_files:
+                    break
+        fetched, _fmeta, numbered = self._read_requested_files_detailed(chosen[:max_files], max_lines=140)
+        raw_out: dict[str, str] = {}
+        num_out: dict[str, str] = {}
+        for k, v in fetched.items():
+            if k in numbered and pathlib.Path(k).suffix.lower() in CPP_EXTENSIONS:
+                num_out[k] = numbered[k][:4000]
+            else:
+                raw_out[k] = v[:4000]
+        return raw_out, num_out
+
+    @staticmethod
+    def _infer_edit_mode(item: dict[str, Any]) -> str:
+        raw_mode = str(item.get("mode") or "").strip().lower()
+        if raw_mode in ("search_replace", "line_range", "unified_diff"):
+            return raw_mode
+        if item.get("patch") or item.get("diff"):
+            return "unified_diff"
+        if item.get("start_line") is not None or item.get("end_line") is not None:
+            return "line_range"
+        return "search_replace"
 
     @staticmethod
     def _edit_signature(raw_edits: list[Any]) -> str:
         norm = sorted(
             (
                 str(e.get("path", "")).replace("\\", "/").lstrip("/"),
+                RLCREngine._infer_edit_mode(e),
                 str(e.get("old_text", "")),
                 str(e.get("new_text", "")),
+                str(e.get("start_line", "")),
+                str(e.get("end_line", "")),
+                str(e.get("expected_anchor", "")),
+                str(e.get("patch") or e.get("diff") or ""),
             )
             for e in raw_edits
             if isinstance(e, dict)
         )
         return hashlib.sha256(json.dumps(norm, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
-    def _unverified_edit_paths(self, raw_edits: list[Any], seen_files: set[str]) -> list[str]:
-        """Return canonical allowed target paths whose file was unread or whose old_text is not found verbatim."""
-        need_read: list[str] = []
+    def _unverified_edit_paths(self, raw_edits: list[Any], seen_files: set[str]) -> list[tuple[str, int]]:
+        """Return `(canonical_rel, suggested_start_line)` for unread files or mismatched anchors/snippets."""
+        need_read: list[tuple[str, int]] = []
+        seen_out: set[str] = set()
         for item in raw_edits:
             if not isinstance(item, dict):
                 continue
             rel, fp, err = self._resolve_allowed_file(str(item.get("path", "")))
-            if err is not None or fp is None or not rel or rel in need_read:
+            if err is not None or fp is None or not rel or rel in seen_out:
                 continue
             if not fp.is_file():
                 continue
-            old_text = str(item.get("old_text", ""))
+            mode = self._infer_edit_mode(item)
             txt = fp.read_text(encoding="utf-8", errors="replace")
-            if rel not in seen_files or not old_text or old_text not in txt:
-                need_read.append(rel)
+            if mode == "line_range":
+                sl = item.get("start_line")
+                el = item.get("end_line")
+                anchor = str(item.get("expected_anchor") or "")
+                lines = txt.splitlines()
+                valid_bounds = (
+                    isinstance(sl, int)
+                    and not isinstance(sl, bool)
+                    and isinstance(el, int)
+                    and not isinstance(el, bool)
+                    and 1 <= sl <= el <= len(lines)
+                )
+                anchor_ok = (not anchor) or (valid_bounds and anchor in "\n".join(lines[sl - 1 : el]))
+                if rel not in seen_files or not valid_bounds or not anchor_ok:
+                    max_hint = max(1, len(lines) - 80)
+                    raw_hint = (sl - 20) if isinstance(sl, int) and not isinstance(sl, bool) and sl > 0 else 1
+                    hint_start = min(max(1, raw_hint), max_hint)
+                    need_read.append((rel, hint_start))
+                    seen_out.add(rel)
+            elif mode == "unified_diff":
+                if rel not in seen_files:
+                    need_read.append((rel, 1))
+                    seen_out.add(rel)
+            else:
+                old_text = str(item.get("old_text", ""))
+                if rel not in seen_files or not old_text or old_text not in txt:
+                    need_read.append((rel, 1))
+                    seen_out.add(rel)
         return need_read
 
+    @staticmethod
+    def _strip_comments_ws(text: str) -> str:
+        """Strip C/C++/Python/Lua comments and whitespace to detect comment-only no-op edits."""
+        cleaned = re.sub(r"/\*.*?\*/", "", str(text or ""), flags=re.S)
+        out_lines: list[str] = []
+        for raw_ln in cleaned.splitlines():
+            ln = raw_ln.strip()
+            if not ln or ln.startswith(("//", "#", "--")):
+                continue
+            if "//" in ln and '"' not in ln and "'" not in ln and "://" not in ln:
+                ln = ln.split("//", 1)[0].strip()
+            if ln:
+                out_lines.append(ln)
+        return "".join("".join(out_lines).split())
+
+    def _is_noop_or_comment_only_edit(self, item: dict[str, Any]) -> bool:
+        """Return True if an edit hunk changes zero executable code (identical or comment/ws-only)."""
+        mode = self._infer_edit_mode(item)
+        if mode == "search_replace":
+            old_t = str(item.get("old_text", ""))
+            new_t = str(item.get("new_text", ""))
+            if not old_t:
+                return False
+            return old_t == new_t or self._strip_comments_ws(old_t) == self._strip_comments_ws(new_t)
+        if mode == "line_range":
+            rel, fp, err = self._resolve_allowed_file(str(item.get("path", "")))
+            sl = item.get("start_line")
+            el = item.get("end_line")
+            if (
+                err is not None
+                or fp is None
+                or not fp.is_file()
+                or not isinstance(sl, int)
+                or isinstance(sl, bool)
+                or not isinstance(el, int)
+                or isinstance(el, bool)
+            ):
+                return False
+            lines = fp.read_text(encoding="utf-8", errors="replace").splitlines()
+            if not (1 <= sl <= el <= len(lines)):
+                return False
+            old_slice = "\n".join(lines[sl - 1 : el])
+            new_t = str(item.get("new_text", ""))
+            return old_slice == new_t or self._strip_comments_ws(old_slice) == self._strip_comments_ws(new_t)
+        return False
+
     def _ambiguous_edit_details(self, raw_edits: list[Any]) -> list[str]:
-        """Return diagnostic strings for canonical allowed edits matching >1 occurrence when replace_all is false."""
+        """Return diagnostic strings for search_replace edits matching >1 occurrence when replace_all is false."""
         ambig: list[str] = []
         for item in raw_edits:
             if not isinstance(item, dict) or bool(item.get("replace_all", False)):
+                continue
+            if self._infer_edit_mode(item) != "search_replace":
                 continue
             rel, fp, err = self._resolve_allowed_file(str(item.get("path", "")))
             old_text = str(item.get("old_text", ""))
@@ -474,6 +692,7 @@ class RLCREngine:
         attempt_history: list[dict[str, Any]] = []
         rejected_edit_sigs: set[str] = set()
         prior_critique = ""
+        consecutive_builder_errors = 0
         final_state = "BUDGET_EXHAUSTED"
         rounds_executed = 0
 
@@ -490,71 +709,106 @@ class RLCREngine:
                 self._rollback()
                 clean_start = self._git_is_clean()
 
+            ucb_guidance = archive.select_next_parent_and_layer()
+            rec_layer = str(ucb_guidance.get("recommended_layer") or contract.allowed_layers[0])
+            round_max_tokens = (
+                self.cfg.kernel_max_tokens if rec_layer == "kernel" else self.cfg.builder_max_tokens
+            )
+            round_temp = round(min(0.15 + 0.1 * consecutive_builder_errors, 0.45), 2)
+
             repo_index = self._build_repo_index()
-            snippets = self._collect_target_snippets()
+            snippets, numbered_snippets = self._collect_target_snippets(preferred_layer=rec_layer)
             builder_sid = self.backend.new_isolated_session_id(f"builder-r{round_idx:02d}")
-            self.ledger.append("round_start", round=round_idx, builder_session_id=builder_sid, clean_start=clean_start)
+            self.ledger.append(
+                "round_start",
+                round=round_idx,
+                builder_session_id=builder_sid,
+                clean_start=clean_start,
+                recommended_layer=rec_layer,
+                max_tokens=round_max_tokens,
+            )
 
             # 2A. Builder Multi-Turn Read-Only Inspection + Plan-Comprehension PreFlight + Proposal
+            layer_focus_note = (
+                f"RSIBench Pareto UCB1 recommends exploring layer='{rec_layer}' this round "
+                f"(allowed prefixes for '{rec_layer}': {list(LAYER_ALLOWED_PREFIXES.get(rec_layer, ()))}). "
+                "Explore a genuinely different optimization lever rather than repeating prior no-op/rolled-back edits. "
+            )
+            init_payload: dict[str, Any] = {
+                "task": (
+                    layer_focus_note
+                    + "Before proposing edits, you may run read-only inspection turns (up to 4 turns): "
+                    '{"action":"grep","pattern":"<symbol_or_regex>","path_prefix":"optional/dir"} to locate where '
+                    "defaults/symbols are defined or overridden across files, and "
+                    '{"action":"read_files","files":["rel/path"],"start_line":1,"numbered":true} to read verbatim + '
+                    "line-numbered source windows (check file_meta.total_lines for large files!). "
+                    "Keep edits COMPACT and TARGETED (<=40 lines per hunk; NEVER regenerate whole files!): "
+                    "you may use mode='search_replace' (old_text/new_text), mode='line_range' "
+                    "(start_line, end_line, expected_anchor, new_text — ideal for C++/CUDA kernel edits!), "
+                    "or mode='unified_diff' (standard @@ unified patch). "
+                    "When ready, reply with preflight+edits matching required_json_schema."
+                ),
+                "frozen_contract": contract.canonical_payload(),
+                "contract_sha256": contract_sha,
+                "baseline_profile": baseline_profile,
+                "wiki_cards": wiki_cards[:4],
+                "pareto_ucb_guidance": ucb_guidance,
+                "prior_reviewer_critique": prior_critique,
+                "attempt_history": attempt_history[-6:],
+                "repo_file_index": repo_index,
+                "target_files": snippets,
+                "required_json_schema": {
+                    "preflight": {
+                        "contract_sha_ack": "first 12+ hex chars of contract_sha256",
+                        "target_device_ack": contract.target_device,
+                        "allowed_layers_ack": list(contract.allowed_layers),
+                        "inspected_files": ["relative/path"],
+                        "baseline_hotspot_ack": "measured bottleneck and numeric metric value from baseline_profile (>=12 chars, e.g. 'vram peak_vram_mib=<val>')",
+                        "hypothesis": "concrete falsifiable optimization claim (>=20 chars)",
+                        "selected_layer": "engine|kernel|build_runtime",
+                        "wiki_cards_consulted": ["card_id"],
+                    },
+                    "edits": [
+                        {
+                            "mode": "search_replace|line_range|unified_diff",
+                            "path": "relative/path",
+                            "old_text": "exact existing snippet (for search_replace)",
+                            "new_text": "replacement snippet (for search_replace or line_range)",
+                            "replace_all": False,
+                            "start_line": "1-indexed int (for line_range)",
+                            "end_line": "1-indexed inclusive int (for line_range)",
+                            "expected_anchor": "short verbatim anchor substring inside [start_line..end_line] (for line_range)",
+                            "patch": "unified diff string with @@ headers (for unified_diff)",
+                        }
+                    ],
+                },
+            }
+            if numbered_snippets:
+                init_payload["line_numbered_target_files"] = numbered_snippets
             builder_messages: list[dict[str, str]] = [
                 {"role": "system", "content": BUILDER_SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": json.dumps(
-                        {
-                            "task": (
-                                "Before proposing edits, you may run read-only inspection turns (up to 4 turns): "
-                                '{"action":"grep","pattern":"<symbol_or_regex>","path_prefix":"optional/dir"} to locate where '
-                                "defaults/symbols are defined or overridden across files, and "
-                                '{"action":"read_files","files":["rel/path"],"start_line":1} to read verbatim source windows '
-                                "(check file_meta.total_lines for large files!). Especially if a prior edit had no metric effect, "
-                                "grep across files to check whether a caller/constructor overrides the default. "
-                                "When ready, reply with preflight+edits matching required_json_schema."
-                            ),
-                            "frozen_contract": contract.canonical_payload(),
-                            "contract_sha256": contract_sha,
-                            "baseline_profile": baseline_profile,
-                            "wiki_cards": wiki_cards[:4],
-                            "pareto_ucb_guidance": archive.select_next_parent_and_layer(),
-                            "prior_reviewer_critique": prior_critique,
-                            "attempt_history": attempt_history[-6:],
-                            "repo_file_index": repo_index,
-                            "target_files": snippets,
-                            "required_json_schema": {
-                                "preflight": {
-                                    "contract_sha_ack": "first 12+ hex chars of contract_sha256",
-                                    "target_device_ack": contract.target_device,
-                                    "allowed_layers_ack": list(contract.allowed_layers),
-                                    "inspected_files": ["relative/path"],
-                                    "baseline_hotspot_ack": "measured bottleneck and numeric metric value from baseline_profile (>=12 chars, e.g. 'vram peak_vram_mib=<val>')",
-                                    "hypothesis": "concrete falsifiable optimization claim (>=20 chars)",
-                                    "selected_layer": "engine|kernel|build_runtime",
-                                    "wiki_cards_consulted": ["card_id"],
-                                },
-                                "edits": [
-                                    {
-                                        "path": "relative/path",
-                                        "old_text": "exact existing snippet",
-                                        "new_text": "replacement snippet",
-                                        "replace_all": False,
-                                    }
-                                ],
-                            },
-                        },
-                        ensure_ascii=False,
-                    ),
-                },
+                {"role": "user", "content": json.dumps(init_payload, ensure_ascii=False)},
             ]
             proposal: dict[str, Any] = {}
             b_rec = None
-            seen_files: set[str] = set(snippets.keys())
+            seen_files: set[str] = set(snippets.keys()) | set(numbered_snippets.keys())
             try:
                 for inspect_turn in range(5):
                     proposal, b_rec = self.backend.chat_json(
                         builder_messages,
                         role="builder",
                         session_id=builder_sid,
+                        temperature=round_temp,
+                        max_tokens=round_max_tokens,
                     )
+                    if b_rec.truncated_retry:
+                        self.ledger.append(
+                            "builder_truncation_recovery",
+                            round=round_idx,
+                            turn=inspect_turn + 1,
+                            recovered=True,
+                            completion_tokens=b_rec.completion_tokens,
+                        )
                     act = str(proposal.get("action", "")).lower()
                     if act == "grep" and inspect_turn < 4:
                         pat = str(proposal.get("pattern", ""))
@@ -568,6 +822,13 @@ class RLCREngine:
                             path_prefix=ppref,
                             match_count=len(hits),
                         )
+                        remaining_inspect = 3 - inspect_turn
+                        grep_instr = (
+                            "FINAL TURN (0 inspection turns left): do NOT call grep/read_files again; "
+                            "emit your complete preflight+edits JSON matching required_json_schema now."
+                            if remaining_inspect == 0
+                            else "Use read_files with start_line near a match to inspect verbatim + line-numbered code, or emit your compact preflight+edits JSON."
+                        )
                         builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
                         builder_messages.append(
                             {
@@ -575,7 +836,8 @@ class RLCREngine:
                                 "content": json.dumps(
                                     {
                                         "grep_matches": hits,
-                                        "instruction": "Use read_files with start_line near a match to inspect verbatim code, or emit your final preflight+edits JSON.",
+                                        "remaining_inspection_turns": remaining_inspect,
+                                        "instruction": grep_instr,
                                     },
                                     ensure_ascii=False,
                                 ),
@@ -583,25 +845,47 @@ class RLCREngine:
                         )
                         continue
                     if act == "read_files" and inspect_turn < 4:
-                        req_files = list(proposal.get("files") or [])
-                        start_ln = int(proposal.get("start_line") or 1)
-                        fetched, fmeta = self._read_requested_files_with_meta(req_files, start_line=start_ln)
+                        raw_req = proposal.get("files") or []
+                        req_files = [raw_req] if isinstance(raw_req, str) else list(raw_req)
+                        try:
+                            start_ln = max(1, int(proposal.get("start_line") or 1))
+                        except (TypeError, ValueError):
+                            start_ln = 1
+                        want_num = bool(proposal.get("numbered", False))
+                        fetched, fmeta, exact_numbered = self._read_requested_files_detailed(req_files, start_line=start_ln, max_lines=220)
                         seen_files.update(fetched.keys())
                         self.ledger.append("builder_inspect", round=round_idx, turn=inspect_turn + 1, files=list(fetched.keys()), start_line=start_ln)
-                        builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                        builder_messages.append(
-                            {
-                                "role": "user",
-                                "content": json.dumps(
-                                    {
-                                        "fetched_files": fetched,
-                                        "file_meta": fmeta,
-                                        "instruction": "Copy old_text verbatim from fetched_files and emit either another grep/read_files request or the final preflight+edits JSON.",
-                                    },
-                                    ensure_ascii=False,
-                                ),
-                            }
+                        numbered_out = {
+                            k: exact_numbered[k]
+                            for k in fetched
+                            if k in exact_numbered and (want_num or pathlib.Path(k).suffix.lower() in CPP_EXTENSIONS)
+                        }
+                        # Never duplicate the exact same file text in both fetched_files and line_numbered_files
+                        raw_out = {k: v for k, v in fetched.items() if k not in numbered_out}
+                        remaining_inspect = 3 - inspect_turn
+                        read_instr = (
+                            "FINAL TURN (0 inspection turns left): do NOT call grep/read_files again; "
+                            "emit your complete preflight+edits JSON matching required_json_schema now "
+                            "(prefer mode='line_range' with start_line/end_line/expected_anchor for line_numbered_files, "
+                            "or verbatim old_text for fetched_files)."
+                            if remaining_inspect == 0
+                            else (
+                                "Emit either another grep/read_files request or a compact preflight+edits JSON "
+                                "(prefer mode='line_range' with start_line/end_line/expected_anchor for line_numbered_files, "
+                                "or verbatim old_text for fetched_files)."
+                            )
                         )
+                        payload_reply: dict[str, Any] = {
+                            "file_meta": fmeta,
+                            "remaining_inspection_turns": remaining_inspect,
+                            "instruction": read_instr,
+                        }
+                        if raw_out:
+                            payload_reply["fetched_files"] = raw_out
+                        if numbered_out:
+                            payload_reply["line_numbered_files"] = numbered_out
+                        builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                        builder_messages.append({"role": "user", "content": json.dumps(payload_reply, ensure_ascii=False)})
                         continue
                     # Humanize empty-edit in-turn redirect: guide Builder to grep/read_files instead of burning round
                     raw_edits_preview = proposal.get("edits") or []
@@ -615,12 +899,41 @@ class RLCREngine:
                                     'Your JSON had empty edits=[]. If you need to investigate why a prior edit had no '
                                     'metric effect or locate callers/overrides across files, reply ONLY with '
                                     '{"action":"grep","pattern":"<symbol>"} or '
-                                    '{"action":"read_files","files":["rel/path"],"start_line":1}; '
-                                    "otherwise emit >=1 concrete edit hunk."
+                                    '{"action":"read_files","files":["rel/path"],"start_line":1,"numbered":true}; '
+                                    "otherwise emit >=1 compact edit hunk."
                                 ),
                             }
                         )
                         continue
+                    # Humanize no-op / comment-only edit in-turn redirect: prevent wasting a round on zero executable delta
+                    if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
+                        all_noop = all(
+                            isinstance(e, dict) and self._is_noop_or_comment_only_edit(e)
+                            for e in raw_edits_preview
+                        )
+                        has_identical = any(
+                            isinstance(e, dict)
+                            and self._infer_edit_mode(e) == "search_replace"
+                            and str(e.get("old_text", "")) == str(e.get("new_text", ""))
+                            and str(e.get("old_text", "")) != ""
+                            for e in raw_edits_preview
+                        )
+                        if all_noop or has_identical:
+                            self.ledger.append("builder_noop_edit_redirect", round=round_idx, turn=inspect_turn + 1)
+                            builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
+                            builder_messages.append(
+                                {
+                                    "role": "user",
+                                    "content": (
+                                        "No-op / comment-only edit guard: your proposed hunk(s) did not change any "
+                                        "executable code (identical text or comment/whitespace-only change). "
+                                        "Propose a genuine executable optimization (memory allocation, runtime config/dispatch, "
+                                        f"or kernel execution — use grep/read_files to inspect another file in layer='{rec_layer}') "
+                                        "and re-emit your compact preflight+edits JSON."
+                                    ),
+                                }
+                            )
+                            continue
                     # Humanize duplicate-rejected-diff guard: block identical retries in-turn
                     if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
                         cand_sig = self._edit_signature(raw_edits_preview)
@@ -644,37 +957,44 @@ class RLCREngine:
                                 }
                             )
                             continue
-                    # Humanize read-before-edit safeguard: auto-supply verbatim file text if Builder guessed old_text
+                    # Humanize read-before-edit safeguard: auto-supply verbatim + line-numbered file text if Builder guessed
                     if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
                         missing_grounding = self._unverified_edit_paths(raw_edits_preview, seen_files)
                         if missing_grounding:
-                            fetched, fmeta = self._read_requested_files_with_meta(missing_grounding, start_line=1)
-                            seen_files.update(fetched.keys())
+                            fetched_all: dict[str, str] = {}
+                            fmeta_all: dict[str, dict[str, int]] = {}
+                            numbered_all: dict[str, str] = {}
+                            for rel_need, hint_start in missing_grounding[:3]:
+                                f_one, m_one, n_one = self._read_requested_files_detailed([rel_need], start_line=hint_start, max_lines=160)
+                                fmeta_all.update(m_one)
+                                for k, v in f_one.items():
+                                    if k in n_one and pathlib.Path(k).suffix.lower() in CPP_EXTENSIONS:
+                                        numbered_all[k] = n_one[k]
+                                    else:
+                                        fetched_all[k] = v
+                            seen_files.update(fetched_all.keys())
+                            seen_files.update(numbered_all.keys())
                             self.ledger.append(
                                 "builder_auto_read",
                                 round=round_idx,
                                 turn=inspect_turn + 1,
-                                files=list(fetched.keys()),
+                                files=sorted(set(fetched_all.keys()) | set(numbered_all.keys())),
                             )
                             builder_messages.append({"role": "assistant", "content": json.dumps(proposal, ensure_ascii=False)})
-                            builder_messages.append(
-                                {
-                                    "role": "user",
-                                    "content": json.dumps(
-                                        {
-                                            "fetched_files": fetched,
-                                            "file_meta": fmeta,
-                                            "instruction": (
-                                                "Read-before-edit guard: one or more target files were unread or old_text "
-                                                "did not match verbatim. Copy old_text verbatim from fetched_files (or call "
-                                                "read_files with start_line / grep if the target line is in the middle of a large file) "
-                                                "and re-emit your preflight+edits JSON."
-                                            ),
-                                        },
-                                        ensure_ascii=False,
-                                    ),
-                                }
-                            )
+                            auto_payload: dict[str, Any] = {
+                                "file_meta": fmeta_all,
+                                "instruction": (
+                                    "Read-before-edit guard: one or more target files were unread or snippet/anchor "
+                                    "did not match verbatim. Use line_numbered_files with mode='line_range' "
+                                    "(start_line, end_line, expected_anchor, new_text) or copy old_text verbatim "
+                                    "from fetched_files, and re-emit your compact preflight+edits JSON."
+                                ),
+                            }
+                            if fetched_all:
+                                auto_payload["fetched_files"] = fetched_all
+                            if numbered_all:
+                                auto_payload["line_numbered_files"] = numbered_all
+                            builder_messages.append({"role": "user", "content": json.dumps(auto_payload, ensure_ascii=False)})
                             continue
                     # Humanize ambiguous-snippet in-turn redirect: offer replace_all=true or more context
                     if isinstance(raw_edits_preview, list) and raw_edits_preview and inspect_turn < 4:
@@ -687,16 +1007,40 @@ class RLCREngine:
                                     "role": "user",
                                     "content": (
                                         f"Ambiguous snippet in {', '.join(ambig)}; set \"replace_all\": true on the edit "
-                                        "object to update all identical occurrences consistently, or include surrounding "
-                                        "class/def lines to target one occurrence, and re-emit your preflight+edits JSON."
+                                        "object to update all identical occurrences consistently, or use mode='line_range' "
+                                        "with exact start_line/end_line, and re-emit your preflight+edits JSON."
                                     ),
                                 }
                             )
                             continue
                     break
+                consecutive_builder_errors = 0
+            except JSONTruncationError as exc:
+                consecutive_builder_errors += 1
+                self.ledger.append(
+                    "builder_truncation_recovery",
+                    round=round_idx,
+                    recovered=False,
+                    finish_reason=exc.finish_reason,
+                    completion_tokens=exc.completion_tokens,
+                    max_tokens=exc.max_tokens,
+                )
+                self.ledger.append("builder_error", round=round_idx, session_id=builder_sid, error=str(exc))
+                attempt_history.append({"round": round_idx, "status": "builder_truncated", "error": str(exc)[:240]})
+                prior_critique = (
+                    "Previous Builder JSON was truncated mid-output. Do NOT emit whole files or long old_text strings; "
+                    "first call grep/read_files on ONE focused hotspot, then emit a compact mode='line_range' "
+                    "(start_line, end_line, expected_anchor, new_text) or mode='unified_diff' edit touching <=30 lines."
+                )
+                continue
             except Exception as exc:
+                consecutive_builder_errors += 1
                 self.ledger.append("builder_error", round=round_idx, session_id=builder_sid, error=str(exc))
                 attempt_history.append({"round": round_idx, "status": "builder_error", "error": str(exc)[:240]})
+                prior_critique = (
+                    f"Previous round failed JSON parsing ({str(exc)[:140]}). Keep preflight concise and use "
+                    "compact mode='line_range' or mode='search_replace' edits on a single verified target."
+                )
                 continue
 
             self.ledger.append(
@@ -725,43 +1069,39 @@ class RLCREngine:
             self.ledger.append("preflight_result", round=round_idx, **pf_res.to_dict())
             if not pf_res.passed:
                 attempt_history.append({"round": round_idx, "status": "preflight_failed", "failures": pf_res.failures})
+                prior_critique = f"Round {round_idx} PreFlight failed: {'; '.join(pf_res.failures)}"
                 continue
 
-            # 2B. Apply AST- & Scope-Guarded Hunks
+            # 2B. Apply AST-/Delimiter- & Scope-Guarded Multi-Mode Hunks
             raw_edits = proposal.get("edits") or []
             try:
-                hunks = [
-                    EditHunk(
-                        path=str(e["path"]),
-                        old_text=str(e["old_text"]),
-                        new_text=str(e["new_text"]),
-                        replace_all=bool(e.get("replace_all", False)),
-                    )
-                    for e in raw_edits
-                ]
+                hunks = parse_edit_hunks_from_raw(raw_edits)
                 applied = apply_edit_hunks(
                     self.cfg.target_repo,
                     hunks,
                     allowed_prefixes=contract.allowed_prefixes,
                     forbidden_prefixes=contract.forbidden_prefixes,
+                    max_hunk_lines=self.cfg.max_hunk_lines,
                 )
             except Exception as exc:
                 self._rollback()
                 self.ledger.append("edit_rejected", round=round_idx, error=str(exc))
                 attempt_history.append({"round": round_idx, "status": "edit_rejected", "error": str(exc)[:240]})
+                prior_critique = f"Round {round_idx} edit rejected: {str(exc)[:240]}"
                 continue
 
             changed_files = [a.path for a in applied]
             diff_text = git_diff_text(self.cfg.target_repo) if (self.cfg.target_repo / ".git").exists() else "\n".join(
-                f"--- a/{h.path}\n+++ b/{h.path}\n-{h.old_text}\n+{h.new_text}" for h in hunks
+                f"--- a/{h.path}\n+++ b/{h.path}\n{h.patch or ('-' + h.old_text + '\n+' + h.new_text)}" for h in hunks
             )
             (round_dir / "candidate.diff").write_text(diff_text, encoding="utf-8", newline="\n")
             self.ledger.append(
                 "edit_applied",
                 round=round_idx,
                 files=changed_files,
+                modes=sorted({a.mode for a in applied}),
                 provenance=[
-                    {"path": a.path, "before_sha256": a.before_sha256, "after_sha256": a.after_sha256}
+                    {"path": a.path, "mode": a.mode, "before_sha256": a.before_sha256, "after_sha256": a.after_sha256}
                     for a in applied
                 ],
             )
@@ -858,6 +1198,20 @@ class RLCREngine:
                     f"Mechanical gate override: cannot COMPLETE while failed_gates="
                     f"{[g.gate_id for g in gate_report.failed_gates]}. {critique}"
                 )
+            security_block_gates = frozenset({"G-STATE-01", "G-STATE-02", "G-AUDIT-01", "G-AUDIT-02", "G-AUDIT-03"})
+            failed_gate_ids = {g.gate_id for g in gate_report.failed_gates}
+            if (
+                verdict == ReviewerVerdict.BLOCK
+                and not outcome.build_ok
+                and not (failed_gate_ids & security_block_gates)
+            ):
+                verdict = ReviewerVerdict.REJECT
+                overridden = True
+                critique = (
+                    "Mechanical verdict guard: downgraded BLOCK->REJECT on routine build error "
+                    "(zero security/contract/audit violations); rolling back cleanly to continue evolution. "
+                    f"{critique}"
+                )
 
             self.ledger.append(
                 "reviewer_verdict",
@@ -911,6 +1265,17 @@ class RLCREngine:
                     "G": round(parent_cum_gains["G"] * inc_g, 4),
                 }
 
+            # Mechanically attribute layer strictly from actual changed files (prevents false layer claims)
+            touched_layers = {classify_rsibench_layer(f) for f in changed_files}
+            if "kernel" in touched_layers and "kernel" in contract.allowed_layers:
+                effective_layer = "kernel"
+            elif "build_runtime" in touched_layers and "build_runtime" in contract.allowed_layers:
+                effective_layer = "build_runtime"
+            elif "engine" in touched_layers and "engine" in contract.allowed_layers:
+                effective_layer = "engine"
+            else:
+                effective_layer = pf_rec.selected_layer or contract.allowed_layers[0]
+
             entry_commit = ""
             if promoted_flag:
                 commit_sha = self._git_commit_round(round_idx, pf_rec.hypothesis, outcome.gains)
@@ -921,13 +1286,31 @@ class RLCREngine:
                         "version": f"v{len(accepted_commits)}_round{round_idx:02d}",
                         "round": round_idx,
                         "commit": commit_sha,
+                        "layer": effective_layer,
+                        "layers_touched": sorted(touched_layers),
+                        "files": list(changed_files),
+                        "edit_modes": sorted({a.mode for a in applied}),
+                        "hypothesis": pf_rec.hypothesis[:160],
                         "metrics": dict(outcome.candidate_metrics),
                         "gains": dict(cum_gains),
                     }
                 )
-                baseline_profile = dict(outcome.candidate_metrics)
+                vram_now = float(outcome.candidate_metrics.get("peak_vram_mib") or 0.0)
+                baseline_profile = {
+                    **outcome.candidate_metrics,
+                    "device": contract.target_device,
+                    "bottleneck": "vram" if vram_now > 20000.0 else "decode",
+                }
                 prior_critique = f"Round {round_idx} promoted ({commit_sha[:10]}). Look for next orthogonal gain."
-                self.ledger.append("round_promoted", round=round_idx, commit=commit_sha, gains=outcome.gains, cumulative_gains=cum_gains)
+                self.ledger.append(
+                    "round_promoted",
+                    round=round_idx,
+                    commit=commit_sha,
+                    layer=effective_layer,
+                    layers_touched=sorted(touched_layers),
+                    gains=outcome.gains,
+                    cumulative_gains=cum_gains,
+                )
                 final_state = "PROMOTED"
             elif verdict == ReviewerVerdict.BLOCK:
                 self._rollback()
@@ -937,8 +1320,16 @@ class RLCREngine:
             else:
                 self._rollback()
                 rejected_edit_sigs.add(self._edit_signature(raw_edits))
-                prior_critique = critique
-                self.ledger.append("round_rolled_back", round=round_idx, verdict=verdict.value, critique=critique)
+                zero_delta_diag = ""
+                if outcome.build_ok and abs(inc_g - 1.0) < 0.005 and abs(inc_m - 1.0) < 0.005:
+                    zero_delta_diag = (
+                        " [Zero-delta diagnostic: the previous edit compiled and passed parity but changed "
+                        "neither VRAM nor latency (G≈1.0, M≈1.0), which usually means the edited default or "
+                        "parameter is overridden at another call site or sits on an inactive path. Run "
+                        '{"action":"grep","pattern":"<symbol>"} to locate ALL definitions/callers across files before editing.]'
+                    )
+                prior_critique = critique + zero_delta_diag
+                self.ledger.append("round_rolled_back", round=round_idx, verdict=verdict.value, critique=prior_critique)
 
             entry_id = f"round_{round_idx:02d}"
             archive.add(
@@ -947,7 +1338,7 @@ class RLCREngine:
                     parent_id=current_parent_id,
                     round_idx=round_idx,
                     commit_sha=entry_commit or contract.baseline_commit,
-                    layer=pf_rec.selected_layer or contract.allowed_layers[0],
+                    layer=effective_layer,
                     speedup=float(cum_gains.get("T", 1.0)),
                     vram_mib=float(outcome.candidate_metrics.get("peak_vram_mib") or 0.0),
                     vram_efficiency=float(cum_gains.get("M", 1.0)),

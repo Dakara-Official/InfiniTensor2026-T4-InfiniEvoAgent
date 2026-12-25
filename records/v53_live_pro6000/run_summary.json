@@ -1,0 +1,95 @@
+{
+  "run_id": "v53_live_pro6000",
+  "contract_sha256": "f3a9ada663380fefb186fbec1b752fc20d3419477046bfc33a4444b967e5f5b9",
+  "rounds_executed": 8,
+  "accepted_commits": [
+    "a0c29f675b06e15e47ca862e400fa9f27f01d07c"
+  ],
+  "final_state": "PROMOTED",
+  "cumulative_patch_path": "/content/infinitensor_t4_v53/v53_live_pro6000/cumulative.patch",
+  "ledger_head": "89936960f8bc2dd0d47b078bb88e7ffa215fce42632c2654b5ad3245d231fa74",
+  "ledger_events": 76,
+  "series_metrics": [
+    {
+      "version": "v0_baseline",
+      "round": 0,
+      "metrics": {
+        "load_s": 2.392,
+        "ttft_short_ms": 13.02,
+        "ttft_long_ms": 12.83,
+        "tpot_short_ms": 12.86,
+        "tpot_long_ms": 12.86,
+        "prefill_long_tok_s": 306.6,
+        "decode_short_tok_s": 77.74,
+        "decode_long_tok_s": 77.76,
+        "seq4_tok_s": 306.6,
+        "peak_vram_mib": 34660.0,
+        "peak_rss_mib": 4450.4,
+        "steady_rss_mib": 1144.9,
+        "anon_dirty_mib": 798.3,
+        "device": "cuda",
+        "bottleneck": "vram"
+      },
+      "gains": {
+        "L": 1.0,
+        "T": 1.0,
+        "M": 1.0,
+        "G": 1.0
+      }
+    },
+    {
+      "version": "v1_round07",
+      "round": 7,
+      "commit": "a0c29f675b06e15e47ca862e400fa9f27f01d07c",
+      "layer": "engine",
+      "layers_touched": [
+        "engine"
+      ],
+      "files": [
+        "python/infinilm/config/engine_config.py",
+        "python/infinilm/llm/llm.py",
+        "python/infinilm/llm/scheduler.py"
+      ],
+      "edit_modes": [
+        "search_replace"
+      ],
+      "hypothesis": "Reduce PagedKVCache default num_blocks from 512 to 64 in EngineConfig, LLM, and Scheduler constructors to cut idle VRAM reservation by ~60% (target peak_vram < ",
+      "metrics": {
+        "load_s": 2.384,
+        "ttft_short_ms": 12.91,
+        "ttft_long_ms": 12.78,
+        "tpot_short_ms": 12.73,
+        "tpot_long_ms": 12.72,
+        "prefill_long_tok_s": 309.76,
+        "decode_short_tok_s": 78.56,
+        "decode_long_tok_s": 78.6,
+        "seq4_tok_s": 309.76,
+        "peak_vram_mib": 18532.0,
+        "peak_rss_mib": 4449.1,
+        "steady_rss_mib": 1150.5,
+        "anon_dirty_mib": 804.1
+      },
+      "gains": {
+        "L": 1.0076,
+        "L_runtime": 1.0084,
+        "T": 1.0105,
+        "M": 1.3243,
+        "G": 1.1047,
+        "per_metric": {
+          "load": 1.0034,
+          "ttft": 1.0062,
+          "tpot": 1.0106,
+          "prefill": 1.0103,
+          "decode": 1.0107,
+          "seq4": 1.0103,
+          "vram": 1.8703,
+          "peak_rss": 1.0003,
+          "steady_rss": 0.9951,
+          "private_dirty": 0.9928
+        }
+      }
+    }
+  ],
+  "total_tokens": 458419,
+  "total_llm_s": 886.894
+}

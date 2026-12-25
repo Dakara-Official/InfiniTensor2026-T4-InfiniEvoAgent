@@ -1,0 +1,13 @@
+diff --git a/python/infinilm/config/engine_config.py b/python/infinilm/config/engine_config.py
+index 20234d5f..bb02bfea 100644
+--- a/python/infinilm/config/engine_config.py
++++ b/python/infinilm/config/engine_config.py
+@@ -54,7 +54,7 @@ class EngineConfig:
+     cache_type: str = "paged"  # "paged" or "static"
+     max_batch_size: int = 16
+     max_tokens: int = 4096
+-    num_blocks: int = 512
++    num_blocks: int = 128  # Edge-optimized: reduced from 512 to match batch=4, seq=4096 envelope
+     block_size: int = 256
+     max_cache_len: int = 4096
+     temperature: float = 1.0

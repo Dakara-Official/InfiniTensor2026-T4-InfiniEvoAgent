@@ -30,6 +30,25 @@ class LoopbackPolicyError(ValueError):
     """Raised when a non-loopback URL or prohibited network redirect is attempted."""
 
 
+class JSONTruncationError(ValueError):
+    """Raised when a local model completion hits output truncation before completing valid JSON."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        finish_reason: str = "length",
+        completion_tokens: int = 0,
+        max_tokens: int = 0,
+        raw_preview: str = "",
+    ) -> None:
+        super().__init__(message)
+        self.finish_reason = finish_reason
+        self.completion_tokens = completion_tokens
+        self.max_tokens = max_tokens
+        self.raw_preview = raw_preview
+
+
 def validate_loopback_url(url: str) -> str:
     """Validate that `url` strictly targets a local loopback HTTP endpoint."""
     raw = (url or "").strip()
@@ -146,6 +165,7 @@ class LLMCallRecord:
     raw_text: str
     cleaned_text: str
     finish_reason: str = "stop"
+    truncated_retry: bool = False
 
 
 @dataclass
@@ -220,7 +240,7 @@ class LocalInfiniLMBackend:
         role: str,
         session_id: str | None = None,
         temperature: float = 0.2,
-        max_tokens: int = 2048,
+        max_tokens: int = 4096,
         enable_thinking: bool | None = None,
     ) -> LLMCallRecord:
         """Send a fresh chat completion request to local InfiniLM."""
@@ -284,10 +304,10 @@ class LocalInfiniLMBackend:
         role: str,
         session_id: str | None = None,
         temperature: float = 0.15,
-        max_tokens: int = 2048,
+        max_tokens: int = 4096,
         enable_thinking: bool | None = None,
     ) -> tuple[dict[str, Any], LLMCallRecord]:
-        """Request and parse a structured JSON object with one automatic repair retry."""
+        """Request and parse a structured JSON object with truncation-aware automatic recovery."""
         rec = self.chat(
             messages,
             role=role,
@@ -299,25 +319,61 @@ class LocalInfiniLMBackend:
         try:
             return extract_json_object(rec.raw_text), rec
         except ValueError as first_err:
+            was_truncated = rec.finish_reason == "length" or (
+                max_tokens > 0 and rec.completion_tokens >= max_tokens - 8
+            )
+            if was_truncated:
+                retry_max_tokens = min(max(int(max_tokens * 1.5), 4096), 8192)
+                retry_temp = max(0.15, float(temperature))
+                if role == "builder":
+                    repair_instruction = (
+                        f"Your previous output was truncated before finishing JSON (finish_reason={rec.finish_reason}, "
+                        f"completion_tokens={rec.completion_tokens}/{max_tokens}). "
+                        "Do NOT regenerate whole files or repeat long old_text blocks. "
+                        'Emit ONLY a compact valid JSON object using mode="line_range" '
+                        "(path, start_line, end_line, expected_anchor, new_text) or compact unified_diff "
+                        "touching <= 40 lines per hunk, with concise preflight fields and no prose."
+                    )
+                else:
+                    repair_instruction = (
+                        f"Your previous output was truncated before finishing JSON (finish_reason={rec.finish_reason}, "
+                        f"completion_tokens={rec.completion_tokens}/{max_tokens}). "
+                        "Reply ONLY with a concise valid JSON object matching the requested schema, with no prose."
+                    )
+            else:
+                retry_max_tokens = max_tokens
+                retry_temp = 0.0
+                repair_instruction = (
+                    f"Your previous output could not be parsed as JSON ({first_err}). "
+                    "Reply ONLY with a single valid JSON object matching the requested schema, with no prose."
+                )
             repair_msgs = list(messages) + [
                 {"role": "assistant", "content": rec.cleaned_text[:1200] or rec.raw_text[:1200]},
-                {
-                    "role": "user",
-                    "content": (
-                        f"Your previous output could not be parsed as JSON ({first_err}). "
-                        "Reply ONLY with a single valid JSON object matching the requested schema, with no prose."
-                    ),
-                },
+                {"role": "user", "content": repair_instruction},
             ]
             rec2 = self.chat(
                 repair_msgs,
                 role=role,
                 session_id=rec.session_id,
-                temperature=0.0,
-                max_tokens=max_tokens,
+                temperature=retry_temp,
+                max_tokens=retry_max_tokens,
                 enable_thinking=False,
             )
-            return extract_json_object(rec2.raw_text), rec2
+            rec2.truncated_retry = was_truncated
+            try:
+                return extract_json_object(rec2.raw_text), rec2
+            except ValueError as second_err:
+                if was_truncated or rec2.finish_reason == "length" or (
+                    retry_max_tokens > 0 and rec2.completion_tokens >= retry_max_tokens - 8
+                ):
+                    raise JSONTruncationError(
+                        f"Output truncated before completing valid JSON ({second_err})",
+                        finish_reason=rec2.finish_reason,
+                        completion_tokens=rec2.completion_tokens,
+                        max_tokens=retry_max_tokens,
+                        raw_preview=(rec2.cleaned_text or rec2.raw_text)[:240],
+                    ) from second_err
+                raise
 
     def build_guard_env(self) -> dict[str, str]:
         """Return subprocess env enabling sitecustomize socket guard and stripping proxies."""

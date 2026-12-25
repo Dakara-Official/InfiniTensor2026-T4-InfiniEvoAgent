@@ -1,0 +1,12 @@
+diff --git a/xmake.lua b/xmake.lua
+index 86f33e3d..3b85e182 100644
+--- a/xmake.lua
++++ b/xmake.lua
+@@ -86,6 +86,7 @@ target("infinilm_runtime")
+     set_kind("shared")
+     set_languages("cxx17")
+     add_defines("USE_INFINIRT_GRAPH")
++    add_defines("BUILD_NVIDIA_W4_MARLIN")
+     if not is_plat("windows") then
+         add_cxflags("-fPIC")
+     end

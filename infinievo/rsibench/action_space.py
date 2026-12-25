@@ -10,9 +10,11 @@ import ast
 import os
 import pathlib
 import subprocess
+import sysconfig
 import time
 from dataclasses import dataclass
 
+from ..edit import CPP_EXTENSIONS, EditPolicyError, validate_cpp_balanced_delimiters
 from ..humanize.contract import LAYER_ALLOWED_PREFIXES
 
 
@@ -54,22 +56,25 @@ def run_incremental_build(
     changed_files: list[str],
     *,
     deps_prefix: str | pathlib.Path | None = None,
-    build_jobs: int = 8,
+    build_jobs: int | None = None,
     timeout_s: int = 300,
 ) -> BuildResult:
-    """Validate Python AST / shell syntax and run incremental xmake when C++ changed."""
+    """Validate Python AST / C++ delimiter sanity and run incremental xmake when C++ changed."""
     t0 = time.perf_counter()
+    jobs = int(build_jobs) if build_jobs is not None else min(max(os.cpu_count() or 8, 4), 32)
     root = pathlib.Path(repo_dir)
     layers = tuple(sorted({classify_rsibench_layer(f) for f in changed_files}))
     needs_cpp = any(
-        f.endswith((".cpp", ".cc", ".cu", ".h", ".hpp", ".cuh")) or f in ("xmake.lua", "CMakeLists.txt")
+        f.endswith((".cpp", ".cc", ".cxx", ".cu", ".h", ".hpp", ".cuh")) or f in ("xmake.lua", "CMakeLists.txt")
         for f in changed_files
     )
 
-    # 1. Fast static checks for Python files
+    # 1. Fast static checks for Python and C++/CUDA files
     for rel in changed_files:
         fp = root / rel
-        if fp.is_file() and fp.suffix == ".py":
+        if not fp.is_file():
+            continue
+        if fp.suffix == ".py":
             try:
                 ast.parse(fp.read_text(encoding="utf-8"), filename=rel)
             except SyntaxError as exc:
@@ -79,6 +84,17 @@ def run_incremental_build(
                     needs_cpp_rebuild=needs_cpp,
                     seconds=round(time.perf_counter() - t0, 3),
                     detail=f"Python AST error in {rel}:{exc.lineno}: {exc.msg}",
+                )
+        elif fp.suffix.lower() in CPP_EXTENSIONS:
+            try:
+                validate_cpp_balanced_delimiters(fp.read_text(encoding="utf-8"), rel)
+            except EditPolicyError as exc:
+                return BuildResult(
+                    ok=False,
+                    layers_touched=layers,
+                    needs_cpp_rebuild=needs_cpp,
+                    seconds=round(time.perf_counter() - t0, 3),
+                    detail=str(exc),
                 )
 
     if not needs_cpp:
@@ -96,9 +112,32 @@ def run_incremental_build(
         env["INFINI_ROOT"] = str(deps_prefix)
     env.setdefault("INFINILM_CXX11_ABI", "1")
     env.setdefault("XMAKE_ROOT", "y")
+    inc_dirs: list[str] = []
+    try:
+        py_inc = sysconfig.get_paths().get("include") or ""
+        if py_inc and pathlib.Path(py_inc).is_dir():
+            env.setdefault("PYTHON_INCLUDE_DIR", py_inc)
+            inc_dirs.append(py_inc)
+    except Exception:
+        pass
+    try:
+        import pybind11  # type: ignore[import-not-found]
+
+        pb_inc = str(pybind11.get_include() or "")
+        if pb_inc and pathlib.Path(pb_inc).is_dir():
+            env.setdefault("PYBIND11_INCLUDE", pb_inc)
+            inc_dirs.append(pb_inc)
+    except Exception:
+        pass
+    if inc_dirs:
+        sep = os.pathsep
+        for var in ("CPATH", "CPLUS_INCLUDE_PATH"):
+            existing = [p for p in env.get(var, "").split(sep) if p]
+            merged = list(dict.fromkeys([*inc_dirs, *existing]))
+            env[var] = sep.join(merged)
     try:
         proc = subprocess.run(
-            ["xmake", "build", f"-j{build_jobs}", "infinilm_runtime", "_infinilm"],
+            ["xmake", "build", f"-j{jobs}", "infinilm_runtime", "_infinilm"],
             cwd=str(root),
             env=env,
             capture_output=True,
